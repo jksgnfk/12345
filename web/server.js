@@ -35,6 +35,15 @@ var FEEDBACK_FILE = path.join(DATA_DIR, 'feedbacks.json');
 var ROOMS_FILE = path.join(DATA_DIR, 'rooms.json');
 var WORLD_FILE = path.join(DATA_DIR, 'world.json');   // 世界公屏：全局唯一公共频道
 var WORLD_MSG_MAX = 300;                              // 公屏保留的最新消息数
+/* 行事历：独立数据文件 + 独立附件目录，绝不读写 state.json / data/files/，
+ * 与报销单据、公告、墓碑等数据完全隔离，双方互不影响。
+ * 审核密钥只保存 SHA-256 摘要，明文不写入任何网页文件。 */
+var CAL_FILE = path.join(DATA_DIR, 'calendar.json');
+var CAL_FILES_DIR = path.join(DATA_DIR, 'calendar-files');
+var CAL_HASH = '2a3a51b2033e772999d6993454029f24462b9b01777d443998707c9b3fb664d8';
+var CAL_KEY_RE = /^cal[A-Za-z0-9_-]{1,68}$/;
+var CAL_FILE_MAX = 15 * 1024 * 1024;                  // 行事历单份附件 15 MB
+var CAL_ITEM_MAX = 2000;
 var SERVICE_HASH = '1de3c76bbeaa58c760fd07f1e9e48d4ca3d8e05a769a5b8984e591010a51e22d';
 var PERMANENT_ROOM = '0000';
 var ROOM_TTL = 6 * 3600 * 1000;      // 6 小时无活动自动释放号码
@@ -388,6 +397,130 @@ function handleWorld(body, res) {
   return json(res, 400, { ok: false, msg: '未知操作' });
 }
 
+/* ---------- 行事历：提交 / 审核（与报销完全独立的数据域） ----------
+ * 流程：待受理(pending) → 通过(approved) 或 驳回(rejected)，驳回必须附理由。
+ * 附件独立存 data/calendar-files/，不进入报销材料仓库。
+ * 删除仅允许已通过 / 已驳回的项目，且必须凭审核密钥。 */
+function calOk(key) {
+  try {
+    return crypto.createHash('sha256').update(String(key || ''), 'utf8').digest('hex') === CAL_HASH;
+  } catch (e) { return false; }
+}
+function calData() {
+  var j = readJson(CAL_FILE, { rev: 0, items: [] });
+  return {
+    rev: num(j && j.rev),
+    items: (j && Array.isArray(j.items)) ? j.items : []
+  };
+}
+function calFind(d, id) {
+  return d.items.filter(function (x) { return x && String(x.id) === String(id); })[0];
+}
+function handleCalendar(body, res) {
+  var action = String((body && body.action) || '');
+  var d = calData(), now = Date.now();
+
+  if (action === 'list') {
+    return json(res, 200, { ok: true, rev: d.rev, items: d.items });
+  }
+  if (action === 'verify') {
+    if (!calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
+    return json(res, 200, { ok: true });
+  }
+  if (action === 'putFile') {
+    var key = String((body && body.key) || '');
+    if (!CAL_KEY_RE.test(key)) return json(res, 400, { ok: false, msg: '非法行事历附件 key' });
+    var raw;
+    try { raw = Buffer.from(String((body && body.data) || ''), 'base64'); }
+    catch (e) { return json(res, 400, { ok: false, msg: '附件数据解码失败' }); }
+    if (!raw.length || raw.length > CAL_FILE_MAX) {
+      return json(res, 400, { ok: false, msg: '附件为空或超过 15 MB 上限' });
+    }
+    try { fs.mkdirSync(CAL_FILES_DIR, { recursive: true }); }
+    catch (e) { return json(res, 500, { ok: false, msg: '创建行事历附件目录失败' }); }
+    var target = path.join(CAL_FILES_DIR, key + '.bin'), tmp = target + '.tmp';
+    return fs.writeFile(tmp, raw, function (we) {
+      if (we) return json(res, 500, { ok: false, msg: '附件写入失败' });
+      fs.rename(tmp, target, function (re) {
+        if (re) return json(res, 500, { ok: false, msg: '附件落盘失败' });
+        json(res, 200, { ok: true, key: key, size: raw.length });
+      });
+    });
+  }
+  if (action === 'create') {
+    var reason = String((body && body.reason) || '').trim().slice(0, 500);
+    var need = String((body && body.need) || '').trim().slice(0, 1000);
+    if (!reason) return json(res, 400, { ok: false, msg: '事由不能为空' });
+    if (!need) return json(res, 400, { ok: false, msg: '需要不能为空' });
+    var rawFiles = Array.isArray(body && body.files) ? body.files : [];
+    if (rawFiles.length > 30) return json(res, 400, { ok: false, msg: '附件最多 30 份' });
+    var files = [];
+    for (var i = 0; i < rawFiles.length; i++) {
+      var f = rawFiles[i] || {};
+      if (!CAL_KEY_RE.test(String(f.key || ''))) return json(res, 400, { ok: false, msg: '非法附件 key' });
+      files.push({
+        key: String(f.key), name: String(f.name || '附件').slice(0, 120),
+        size: num(f.size), mime: String(f.mime || '').slice(0, 80)
+      });
+    }
+    var item = {
+      id: 'C' + now.toString(36) + Math.random().toString(36).slice(2, 8),
+      reason: reason, need: need,
+      from: String((body && body.from) || '未登记').trim().slice(0, 40),
+      cid: String((body && body.cid) || '').slice(0, 40),
+      files: files,
+      status: 'pending', rejectReason: '',
+      createdAt: now, updatedAt: now, decidedAt: 0
+    };
+    d.items.push(item);
+    if (d.items.length > CAL_ITEM_MAX) d.items = d.items.slice(-CAL_ITEM_MAX);
+    d.rev += 1;
+    try { writeJson(CAL_FILE, d); }
+    catch (e) { return json(res, 500, { ok: false, msg: '行事历写入失败' }); }
+    return json(res, 200, { ok: true, rev: d.rev, item: item });
+  }
+  if (action === 'decide') {
+    if (!calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
+    var it = calFind(d, body && body.id);
+    if (!it) return json(res, 404, { ok: false, msg: '项目不存在' });
+    if (it.status !== 'pending') return json(res, 409, { ok: false, msg: '仅「待受理」项目可审核' });
+    var dec = String((body && body.decision) || '');
+    if (dec !== 'approve' && dec !== 'reject') return json(res, 400, { ok: false, msg: '未知审核操作' });
+    var rr = String((body && body.reason) || '').trim().slice(0, 500);
+    if (dec === 'reject' && !rr) return json(res, 400, { ok: false, msg: '驳回必须填写理由' });
+    it.status = dec === 'approve' ? 'approved' : 'rejected';
+    it.rejectReason = dec === 'reject' ? rr : '';
+    it.decidedAt = now; it.updatedAt = now;
+    d.rev += 1;
+    try { writeJson(CAL_FILE, d); }
+    catch (e) { return json(res, 500, { ok: false, msg: '审核结果写入失败' }); }
+    return json(res, 200, { ok: true, rev: d.rev, item: it });
+  }
+  if (action === 'remove') {
+    if (!calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
+    var ids = Array.isArray(body && body.ids) ? body.ids.map(String) : [];
+    if (!ids.length) return json(res, 400, { ok: false, msg: '未指定要删除的项目' });
+    if (ids.length > 200) return json(res, 400, { ok: false, msg: '单次最多删除 200 项' });
+    var removed = 0, keys = [];
+    for (var k = 0; k < ids.length; k++) {
+      var x = calFind(d, ids[k]);
+      if (!x || x.status === 'pending') continue;   // 待受理项目不可删除
+      (x.files || []).forEach(function (f) { if (f && CAL_KEY_RE.test(String(f.key))) keys.push(f.key); });
+      d.items = d.items.filter(function (y) { return String(y.id) !== ids[k]; });
+      removed++;
+    }
+    if (!removed) return json(res, 409, { ok: false, msg: '只能删除「通过」或「已驳回」的项目' });
+    d.rev += 1;
+    try { writeJson(CAL_FILE, d); }
+    catch (e) { return json(res, 500, { ok: false, msg: '删除结果写入失败' }); }
+    keys.forEach(function (key) {
+      try { fs.unlinkSync(path.join(CAL_FILES_DIR, key + '.bin')); } catch (e) { }
+    });
+    return json(res, 200, { ok: true, rev: d.rev, removed: removed });
+  }
+  return json(res, 400, { ok: false, msg: '未知行事历操作' });
+}
+
 function serveStatic(pathname, res) {
   var rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   var norm = rel.replace(/\\/g, '/');
@@ -495,6 +628,33 @@ var server = http.createServer(function (req, res) {
         if (err) return json(res, 400, { ok: false, msg: err.message });
         try { return handleWorld(body, res); }
         catch (e) { return json(res, 500, { ok: false, msg: '世界公屏服务异常：' + e.message }); }
+      });
+    }
+    /* 行事历附件：独立目录，白名单 MIME 展示，dl=1 时强制下载 */
+    if (pathname === '/api/calendar/file' && req.method === 'GET') {
+      var cq = {};
+      try { cq = urlLib.parse(req.url, true).query || {}; } catch (e) { cq = {}; }
+      var ckey = String(cq.key || '');
+      if (!CAL_KEY_RE.test(ckey)) return json(res, 400, { ok: false, msg: '非法行事历附件 key' });
+      return fs.readFile(path.join(CAL_FILES_DIR, ckey + '.bin'), function (err, buf) {
+        if (err) return json(res, 404, { ok: false, msg: '附件不存在' });
+        var cm = String(cq.mime || '');
+        var head = {
+          'Content-Type': ALLOW_MIME.test(cm) ? cm : 'application/octet-stream',
+          'Content-Length': buf.length,
+          'Cache-Control': 'no-store',
+          'Access-Control-Allow-Origin': '*'
+        };
+        if (cq.dl) head['Content-Disposition'] = 'attachment';
+        res.writeHead(200, head);
+        res.end(buf);
+      });
+    }
+    if (pathname === '/api/calendar' && req.method === 'POST') {
+      return readBody(req, function (err, body) {
+        if (err) return json(res, 400, { ok: false, msg: err.message });
+        try { return handleCalendar(body, res); }
+        catch (e) { return json(res, 500, { ok: false, msg: '行事历服务异常：' + e.message }); }
       });
     }
     if (pathname === '/api/state' && req.method === 'GET') {

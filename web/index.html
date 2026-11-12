@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e1114">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>宸阳书院报销系统 · 作战终端</title>
+<title>宸阳书院PRTS</title>
 <style>
 :root{
   /* 罗德岛终端配色：深灰底 / 高亮黄 / 警示红，兼顾长时间阅读 */
@@ -479,6 +479,33 @@ textarea.fin{min-height:84px;resize:vertical}
   .todo-privacy{flex-wrap:wrap;padding:14px}.todo-privacy .tp-tag{display:none}
   .todo-frame{height:72vh}.guide-modal iframe{height:66vh}
 }
+
+  /* ===== 行事历提交 / 审核（独立数据域） ===== */
+  .cal-indep{margin-top:10px;padding:10px 14px;border-left:3px solid var(--amber);
+    background:var(--amber-l);color:var(--text2);font-size:13px;line-height:1.8;border-radius:0 8px 8px 0}
+  .cal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .cal-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .cal-field label{font-size:13px;color:var(--text2);font-weight:600}
+  .cal-ta{min-height:86px;height:auto;padding:10px 12px;resize:vertical;line-height:1.7;font-size:15px}
+  .cal-chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 4px;min-height:24px}
+  .cal-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 9px;
+    border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:12.5px;color:var(--text)}
+  .cal-chip i{font-style:normal;color:var(--text3);font-size:11px}
+  .cal-chip button{border:none;background:transparent;color:var(--red);cursor:pointer;font-size:16px;line-height:1;padding:0 2px}
+  .cal-file{display:inline-block;margin:2px 6px 2px 0;color:var(--cyan);font-size:12.5px;
+    text-decoration:none;border-bottom:1px dashed var(--cyan)}
+  .cal-note{font-size:12px;color:var(--text3);margin-top:3px;line-height:1.6}
+  .cal-me{font-size:11px;color:var(--cyan);border:1px solid var(--cyan);border-radius:10px;padding:1px 6px;white-space:nowrap}
+  .cal-rj{color:var(--red);font-size:12.5px}
+  .cal-time{font-size:12px;color:var(--text3);white-space:nowrap}
+  .cal-ops{white-space:nowrap}
+  .cal-ops .btn{min-height:32px;padding:5px 10px;font-size:12.5px;margin:2px 3px 2px 0}
+  .cal-ops .btn.danger{color:var(--red);border-color:var(--red-l)}
+  .cal-all{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text2);white-space:nowrap;cursor:pointer}
+  .cal-all input{width:16px;height:16px;accent-color:var(--cyan)}
+  .calchk{width:16px;height:16px;accent-color:var(--cyan);cursor:pointer}
+  #calRejectBox textarea{width:100%;margin-top:8px}
+  @media(max-width:760px){.cal-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -492,8 +519,8 @@ textarea.fin{min-height:84px;resize:vertical}
       <div class="mark"></div>
       <div>
         <div class="brand-kicker">RHODES ISLAND // OPERATIONS TERMINAL</div>
-        <h1>宸阳书院报销系统</h1>
-        <p>报销 · 审核 · 协同 · 本地日程待办 <span class="ops">&nbsp;|&nbsp; SECURE LOCAL MODULE</span></p>
+        <h1>宸阳书院PRTS</h1>
+        <p>报销提交端 · 报销审核端 · 行事历 · 项目协同 · 本地日程待办 <span class="ops">&nbsp;|&nbsp; PRTS</span></p>
       </div>
     </div>
     <div class="hdr-actions">
@@ -505,11 +532,13 @@ textarea.fin{min-height:84px;resize:vertical}
 
   <nav class="tabs" id="tabs">
     <button class="tab active" data-act="tab" data-tab="work">工作台</button>
-    <button class="tab" data-act="tab" data-tab="submit">提交报销</button>
+    <button class="tab" data-act="tab" data-tab="submit">报销提交端</button>
     <button class="tab" data-act="tab" data-tab="track">我的进度</button>
+    <button class="tab" data-act="tab" data-tab="calsubmit">行事历提交</button>
+    <button class="tab" data-act="tab" data-tab="calaudit">行事历审核</button>
     <button class="tab" data-act="tab" data-tab="schedule">日程 · 待办</button>
     <button class="tab" data-act="tab" data-tab="history">全部历史</button>
-    <button class="tab" data-act="tab" data-tab="audit">审核</button>
+    <button class="tab" data-act="tab" data-tab="audit">报销审核端</button>
     <button class="tab" data-act="tab" data-tab="announce">公告<span class="redot" id="annDot" hidden></span></button>
     <button class="tab" data-act="tab" data-tab="room">项目组</button>
     <button class="tab" data-act="tab" data-tab="world">世界公屏</button>
@@ -610,7 +639,90 @@ textarea.fin{min-height:84px;resize:vertical}
   <section class="page" id="page-track" hidden>
     <section class="panel panel-pad"><h2>我的进度</h2><p class="sub" id="trackSub">按当前登记身份筛选，显示五段流程与退回原因。</p></section>
     <div id="trackList" class="cardlist"></div>
-    <div class="empty" id="trackEmpty" hidden>暂无单据，请先到「提交报销」创建。</div>
+    <div class="empty" id="trackEmpty" hidden>暂无单据，请先到「报销提交端」创建。</div>
+  </section>
+
+  <!-- 行事历提交（独立数据域） -->
+  <section class="page" id="page-calsubmit" hidden>
+    <section class="panel panel-pad">
+      <h2>行事历提交</h2>
+      <p class="sub">填写「事由」与「需要」，可一次上传多份图片或文件（最多 30 份，单份 15 MB）。提交后进入「待受理」，由行事历审核端处理。</p>
+      <div class="cal-indep">⛨ 行事历项目与报销单据使用两套完全独立的数据，互不影响；本页不会进入报销审核、报销进度或报销统计。</div>
+      <div class="cal-grid" style="margin-top:14px">
+        <div class="cal-field"><label for="calReason">事由 *</label><textarea class="inp cal-ta" id="calReason" maxlength="500" placeholder="例如：11 月书院活动场地申请"></textarea></div>
+        <div class="cal-field"><label for="calNeed">需要 *</label><textarea class="inp cal-ta" id="calNeed" maxlength="1000" placeholder="例如：需要借用报告厅、投影设备与两名志愿者"></textarea></div>
+        <div class="cal-field"><label for="calFrom">提交人</label><input class="inp" id="calFrom" maxlength="40" placeholder="留空则记为未登记"></div>
+        <div class="cal-field"><label>附件（图片 / 文件，可多选）</label>
+          <div><label class="btn ghost file-btn">选择附件<input type="file" id="calFiles" multiple hidden></label></div>
+        </div>
+      </div>
+      <div class="cal-chips" id="calFileList"></div>
+      <div class="form-actions" style="margin:12px -18px -18px">
+        <button class="btn primary" type="button" id="calSubmitBtn" data-cal="submit">提交行事历</button>
+        <button class="btn ghost" type="button" data-cal="refresh">刷新列表</button>
+      </div>
+    </section>
+    <section class="panel" style="margin-top:14px">
+      <div class="toolbar">
+        <div><h2 style="font-size:16px;margin:0">提交记录</h2><div class="t-sub">可勾选多项一次导出，按项目分文件夹并保留附件本体</div></div>
+        <div class="spacer"></div>
+        <label class="cal-all"><input type="checkbox" id="calSubmitSelAll"> 全选</label>
+        <span class="badge" id="calMyCount">0 项</span>
+        <button class="btn primary sm" type="button" data-cal="exportSel">导出所选</button>
+      </div>
+      <div class="table-wrap"><table class="tbl"><thead><tr>
+        <th></th><th>事由 / 需要</th><th>提交人</th><th>状态</th><th>附件</th><th>驳回理由</th><th>时间</th>
+      </tr></thead><tbody id="calMyList"></tbody></table></div>
+      <div class="empty" id="calMyEmpty" hidden>暂无行事历项目</div>
+    </section>
+  </section>
+
+  <!-- 行事历审核（独立密钥，与报销审核互不相干） -->
+  <section class="page" id="page-calaudit" hidden>
+    <section class="panel lock-panel" id="calLock">
+      <div class="lk-ic">🗓️</div><h2>行事历审核端需验证身份</h2>
+      <p>凭行事历审核密钥进入：可将「待受理」项目置为「通过」，或填写理由后「驳回」；可删除已通过 / 已驳回的项目，支持多项同时导出。</p>
+      <div class="lock-row">
+        <input class="inp secret" id="calKey" type="text" autocomplete="off" inputmode="text" placeholder="输入行事历审核密钥">
+        <button class="btn ghost sm" type="button" data-cal="toggleSecret">显示</button>
+        <button class="btn primary" type="button" data-cal="unlock">解锁</button>
+      </div>
+    </section>
+    <div id="calBody" hidden>
+      <section class="stats" id="calStats"></section>
+      <section class="panel">
+        <div class="toolbar">
+          <select class="inp sel" id="calFilter">
+            <option value="all">全部项目</option><option value="pending">待受理</option>
+            <option value="approved">已通过</option><option value="rejected">已驳回</option>
+          </select>
+          <div class="spacer"></div>
+          <label class="cal-all"><input type="checkbox" id="calAuditSelAll"> 全选</label>
+          <span class="badge info" id="calAuditCount">0 项</span>
+          <button class="btn ghost sm" type="button" data-cal="refresh">刷新</button>
+          <button class="btn primary sm" type="button" data-cal="exportSel">导出所选</button>
+          <button class="btn ghost sm" type="button" data-cal="delSel">删除所选</button>
+          <button class="btn ghost sm" type="button" data-cal="logout">退出角色</button>
+        </div>
+        <div class="table-wrap"><table class="tbl"><thead><tr>
+          <th></th><th>事由 / 需要</th><th>提交人</th><th>状态</th><th>附件</th><th>驳回理由</th><th>时间</th><th class="c-act">操作</th>
+        </tr></thead><tbody id="calAuditList"></tbody></table></div>
+        <div class="empty" id="calAuditEmpty" hidden>没有符合条件的项目</div>
+      </section>
+      <section class="panel panel-pad" id="calRejectBox" hidden>
+        <h2>填写驳回理由</h2>
+        <p class="hint">驳回必须附上理由，提交人可在「行事历提交」页看到。</p>
+        <textarea class="inp cal-ta" id="calRejectReason" maxlength="500" placeholder="请说明驳回原因…"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" type="button" data-cal="rejectConfirm">确认驳回</button>
+          <button class="btn ghost" type="button" data-cal="rejectCancel">取消</button>
+        </div>
+      </section>
+      <section class="panel panel-pad">
+        <h2>行事历审核说明</h2>
+        <p class="hint">流程为「待受理 → 通过」，也可直接驳回并填写理由。仅「通过 / 已驳回」的项目可删除；勾选多项后点「导出所选」，会按项目分文件夹打包，附带全部图片与文件本体。<br>行事历数据独立存放，与报销单据、公告、材料互不干涉。</p>
+      </section>
+    </div>
   </section>
 
   <!-- 日程 · 待办表 · 纯本机（替换原日程表位置） -->
@@ -634,7 +746,7 @@ textarea.fin{min-height:84px;resize:vertical}
         <a class="btn ghost sm" href="./todo.html" target="_blank" rel="noopener">⤢ 全屏打开</a>
         <button class="btn ghost sm" data-act="todoReload">重新载入</button>
       </div>
-      <iframe class="todo-frame" id="todoFrame" src="./todo.html" title="日程 · 待办表（本机专用）" allow="notifications; fullscreen"></iframe>
+      <iframe class="todo-frame" id="todoFrame" src="./todo.html?embed=1" title="日程 · 待办表（本机专用）" allow="notifications; fullscreen"></iframe>
       <p class="todo-hint">⛨ 内嵌页面与报销系统同一域名，但使用独立的本机存储键 <code>daily-planner-v1</code>；不读取、不写入任何在线共享状态，也不进入报销数据备份或完整快照。</p>
     </section>
   </section>
@@ -670,7 +782,7 @@ textarea.fin{min-height:84px;resize:vertical}
   <!-- 审核端 -->
   <section class="page" id="page-audit" hidden>
     <section class="panel lock-panel" id="auditLock">
-      <div class="lk-ic">🛡️</div><h2>审核端需验证身份</h2>
+      <div class="lk-ic">🛡️</div><h2>报销审核端需验证身份</h2>
       <p>审核员可推进流程与退回，最高管理还可以删除项目。</p>
       <div class="lock-row">
         <input class="inp secret" id="audKey" type="text" autocomplete="off" inputmode="text" placeholder="输入审核密钥">
@@ -845,8 +957,8 @@ textarea.fin{min-height:84px;resize:vertical}
           <summary>60 秒快速上手（不想看全文也能用）</summary>
           <ol>
             <li>右上角点「身份登记」，手动填写姓名 / 书院 / 部门（网页不获取任何微信资料）。</li>
-            <li>「提交报销」填写事由与金额，把发票等材料拖进批量导入区（最多 30 份），点提交。</li>
-            <li>「我的进度」查看流转阶段与被退回原因；审核在「审核」页，通知看「公告」。</li>
+            <li>「报销提交端」填写事由与金额，把发票等材料拖进批量导入区（最多 30 份），点提交。</li>
+            <li>「我的进度」查看流转阶段与被退回原因；报销审核在「报销审核端」，行事历另有「行事历提交 / 行事历审核」，通知看「公告」。</li>
             <li>「设置 → 下载位置」点「设为桌面」，以后导出的文件直接保存到桌面。</li>
             <li>「日程 · 待办」是纯本机功能，数据不上传；重要内容请用页面内「导出」自行备份。</li>
           </ol>
@@ -932,7 +1044,7 @@ textarea.fin{min-height:84px;resize:vertical}
   </section>
 
   <footer class="ft">
-    RHODES ISLAND OPERATIONS TERMINAL · 报销 / 审核 / 项目协同 / 世界公屏 / 本地日程待办 · <a href="./多端使用方案.html" target="_blank" rel="noopener">多端使用说明</a><br>
+    宸阳书院PRTS · 报销提交 / 报销审核 / 行事历 / 项目协同 / 世界公屏 / 本地日程待办 · <a href="./多端使用方案.html" target="_blank" rel="noopener">多端使用说明</a><br>
     单据、公告与材料在在线链接下自动多端同步；「日程 · 待办」数据任何情况下都只保存在本机，不参与同步。
   </footer>
 </div>
@@ -979,6 +1091,7 @@ textarea.fin{min-height:84px;resize:vertical}
 <script src="./visual.js"></script>
 <script src="./guide.js"></script>
 <script src="./world.js"></script>
+<script src="./calendar.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

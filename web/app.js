@@ -1124,6 +1124,7 @@
     if (tab === 'schedule' && window.CyPlanner) window.CyPlanner.onShow();
     if (tab === 'room') { roomList(); roomStartPoll(); } else roomStopPoll();
     if (window.CyWorld) window.CyWorld.setActive(tab === 'world');
+    if (window.CyCalendar) window.CyCalendar.setActive(tab);
     if (tab === 'service' && service.on) feedbackLoad().then(renderService).catch(function () { });
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
   }

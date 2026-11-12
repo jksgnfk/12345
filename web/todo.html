@@ -33,7 +33,7 @@
     --yellow: #ffd21f;
     --yellow-soft: rgba(255,210,31,.12);
     --yellow-line: rgba(255,210,31,.4);
-    --purple: #b78bff;            /* 周常任務（LCL 紫，跨主题恒定） */
+    --purple: #b78bff;            /* 周常任务（LCL 紫，跨主题恒定） */
     --purple-soft: rgba(183,139,255,.13);
     --mono: "Consolas","SF Mono","Courier New",monospace;
     --cond: "Bahnschrift","DIN Condensed","Roboto Condensed","Arial Narrow","Microsoft YaHei",sans-serif;
@@ -471,7 +471,7 @@
   .timed-meta { font-family: var(--mono); font-size: 11.5px; color: var(--dim); margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap; }
   .timed-meta .tminus { color: var(--yellow); font-weight: 700; }
 
-  /* ---- 周常任務 ---- */
+  /* ---- 周常任务 ---- */
   .wk-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
   .wk-add input[type="text"] {
     flex: 1; min-width: 0; height: 38px; padding: 0 12px; font-size: 14.5px;
@@ -528,7 +528,7 @@
   .wk-toggle.on::after { left: 20px; background: var(--purple); }
   .wk-hint { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.8; margin-top: 10px; letter-spacing: .5px; }
 
-  /* ---- 決議 ZONE（MAGI + 转盘）---- */
+  /* ---- 决议 ZONE（MAGI + 转盘）---- */
   .decision-zone { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 11px; align-items: start; }
   @media (max-width: 920px) { .decision-zone { grid-template-columns: 1fr; } }
 
@@ -543,7 +543,7 @@
   }
   .preset-btn:hover { background: var(--green); color: #052414; }
 
-  /* ---- MAGI 決議システム ---- */
+  /* ---- MAGI 决议系统 ---- */
   .magi-intro { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.75; margin-bottom: 12px; letter-spacing: .5px; }
   .opt-row { display: flex; gap: 8px; margin-bottom: 9px; }
   .opt-row input {
@@ -1011,7 +1011,7 @@
   .toast.green { border-color: var(--green); border-left-color: var(--green); }
   .toast.green .t-label { color: var(--green); }
 
-  /* ---- 項目备忘录 ---- */
+  /* ---- 项目备忘录 ---- */
   #projectPanel { margin-top: 11px; }
   .proj-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 13px; align-items: center; }
   .proj-tab {
@@ -1112,7 +1112,7 @@
   .proj-flow.done .pf-text { text-decoration: line-through; color: var(--faint); }
   .proj-flow .act-btn { opacity: 0; }
   .proj-flow:hover .act-btn, .proj-flow:focus-within .act-btn { opacity: 1; }
-  /* 項目預算 // PROJECT BUDGET */
+  /* 项目预算 // PROJECT BUDGET */
   .proj-budget-total { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; }
   .proj-budget-total input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; font-size: 14px;
     border: 1px solid var(--line); background: var(--bg2); outline: none; font-family: var(--mono); color: var(--text); }
@@ -1286,10 +1286,16 @@
   }
 
   /* ===== 集成版：醒目本地隐私告知 ===== */
-  .cy-local-banner{position:sticky;top:0;z-index:60;display:flex;align-items:flex-start;gap:14px;
+  .cy-local-banner{position:static;display:flex;align-items:flex-start;gap:14px;
     padding:11px 16px;margin:0 0 12px;border-bottom:2px solid var(--yellow);
     background:linear-gradient(90deg,rgba(255,210,31,.17),rgba(255,210,31,.04));
     box-shadow:0 4px 18px rgba(0,0,0,.28)}
+  /* 嵌入主页面时：外层已有一份顶端提示，这里不再重复显示；
+     同时关闭所有固定定位浮层，避免遮挡正常使用。 */
+  html[data-embed="1"] .cy-local-banner,
+  html[data-embed="1"] .reminder-pop,
+  html[data-embed="1"] .alert-strip{display:none !important}
+  html[data-embed="1"] .toast-wrap{top:auto;bottom:10px}
   .cy-local-banner .cy-lb-ic{font-size:25px;line-height:1;color:var(--yellow);flex:none}
   .cy-local-banner .cy-lb-tx{flex:1;min-width:0}
   .cy-local-banner b{display:block;font-size:14px;letter-spacing:.6px;color:var(--text);margin-bottom:4px}
@@ -1302,8 +1308,9 @@
 </style>
 </head>
 <body>
+<script>if(/[?&]embed=1(?:&|$)/.test(location.search))document.documentElement.dataset.embed='1';</script>
 
-<!-- 集成版 · 醒目隐私告知：所有数据仅留本机 -->
+<!-- 集成版 · 醒目隐私告知：所有数据仅留本机（独立打开时显示，嵌入时由外层统一显示） -->
 <div class="cy-local-banner" role="note">
   <div class="cy-lb-ic">⛨</div>
   <div class="cy-lb-tx">
@@ -1361,7 +1368,7 @@
       <span class="greeting" id="greeting"></span>
       <span class="clock" id="clock"></span>
       <button class="hud-btn" id="ipBtn" title="切换 IP 主题（NERV / 罗德岛 / 莱茵生命）">RHINE // 莱茵生命</button>
-      <button class="hud-btn" id="modeBtn" title="切换通常/警戒模式">通常モード</button>
+      <button class="hud-btn" id="modeBtn" title="切换常规/警戒模式">常规模式</button>
       <button class="hud-btn icon" id="bellBtn" title="提醒中心" aria-label="提醒中心">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/>
@@ -1382,8 +1389,8 @@
   <!-- 未读提醒横幅 -->
   <div class="alert-strip" id="alertStrip" hidden>
     <span class="led alert blink"></span>
-    <span id="alertText">未完了リマインダー</span>
-    <button id="alertJump" type="button">確認する</button>
+    <span id="alertText">未完成提醒</span>
+    <button id="alertJump" type="button">查看</button>
   </div>
 
   <!-- 日期栏 + 进度（合并为同一面板） -->
@@ -1400,7 +1407,7 @@
     </div>
     <div class="progress-card">
       <div class="progress-head">
-        <span class="progress-title">任務進捗 // PROGRESS</span>
+        <span class="progress-title">任务进度 // PROGRESS</span>
         <span class="progress-num" id="progressNum"></span>
       </div>
       <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
@@ -1423,10 +1430,10 @@
     <div class="cal-grid" id="calGrid"></div>
     <div class="cal-fests" id="calFests"></div>
     <div class="cal-legend">
-      <span><i style="background:var(--accent)"></i>未完了</span>
+      <span><i style="background:var(--accent)"></i>未完成</span>
       <span><i style="background:var(--red)"></i>紧急</span>
-      <span><i style="background:var(--green)"></i>完了</span>
-      <span><i style="background:var(--yellow)"></i>定時</span>
+      <span><i style="background:var(--green)"></i>完成</span>
+      <span><i style="background:var(--yellow)"></i>定时</span>
       <span><i style="background:var(--purple)"></i>周常</span>
       <span><i class="lg-stat"></i>法定放假</span>
       <span><i class="lg-makeup"></i>补班</span>
@@ -1438,15 +1445,15 @@
     <section>
       <div class="panel" id="secTodo">
         <div class="panel-title">
-          <span>任務リスト</span><span class="pt-en">// TASK LIST</span>
+          <span>任务清单</span><span class="pt-en">// TASK LIST</span>
           <span class="count" id="todoCount"></span>
         </div>
 
         <div class="add-row no-print">
-          <input type="text" id="todoInput" maxlength="120" placeholder="輸入任務内容，回車快速記錄…" aria-label="待办内容">
+          <input type="text" id="todoInput" maxlength="120" placeholder="输入任务内容，回車快速记录…" aria-label="待办内容">
           <button class="add-btn" id="addBtn" type="button">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg>
-            発令
+            下发
           </button>
         </div>
         <div class="add-opts no-print">
@@ -1466,7 +1473,7 @@
           <input type="date" id="dueInput" aria-label="截止日期">
           <label class="timed-wrap">
             <input type="checkbox" id="timedChk">
-            定時発令
+            定时下发
           </label>
           <input type="datetime-local" id="timedInput" aria-label="定时发布时间">
         </div>
@@ -1476,10 +1483,10 @@
         <div id="listExtra"></div>
       </div>
 
-      <!-- 周常任務 // WEEKLY ROUTINE -->
+      <!-- 周常任务 // WEEKLY ROUTINE -->
       <div class="panel" id="secWeekly">
         <div class="panel-title">
-          <span>周常任務</span><span class="pt-en">// WEEKLY COMMISSION</span>
+          <span>周常任务</span><span class="pt-en">// WEEKLY COMMISSION</span>
           <span class="count" id="weeklyCount"></span>
         </div>
         <div class="no-print">
@@ -1499,12 +1506,12 @@
               <option value="健康">健康</option>
               <option value="其他">其他</option>
             </select>
-            <button class="add-btn" id="weeklyAddBtn" type="button">登録</button>
+            <button class="add-btn" id="weeklyAddBtn" type="button">添加</button>
           </div>
           <div class="wk-days" id="weeklyDays"></div>
         </div>
         <div class="wk-list" id="weeklyList"></div>
-        <div class="wk-hint no-print">設定した曜日になると当日任務へ自動出現 // 勾選・削除は当日分のみ影響（模板可停用）</div>
+        <div class="wk-hint no-print">到设定的星期会自动出现在当日任务中 // 勾选与删除只影响当天（模板可停用）</div>
       </div>
 
       <div class="panel" id="secSchedule">
@@ -1515,7 +1522,7 @@
         <div id="timeline"></div>
         <button class="add-slot-btn no-print" id="addSlotBtn" type="button">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg>
-          追加時段
+          添加時段
         </button>
       </div>
     </section>
@@ -1532,7 +1539,7 @@
 
       <div class="panel" id="secTimed">
         <div class="panel-title">
-          <span>定時任務</span><span class="pt-en">// SCHEDULED PUBLISH</span>
+          <span>定时任务</span><span class="pt-en">// SCHEDULED PUBLISH</span>
           <span class="count" id="timedCount"></span>
         </div>
         <div id="timedList"></div>
@@ -1540,24 +1547,24 @@
 
       <div class="panel" id="secWeek">
         <div class="panel-title">
-          <span>本周一覧</span><span class="pt-en">// WEEK VIEW</span>
+          <span>本周一览</span><span class="pt-en">// WEEK VIEW</span>
         </div>
         <div class="week" id="weekStrip"></div>
       </div>
     </aside>
   </div>
 
-  <!-- 項目备忘录 // PROJECT MEMO -->
+  <!-- 项目备忘录 // PROJECT MEMO -->
   <section class="panel" id="projectPanel">
     <div class="panel-title">
-      <span>項目备忘录</span><span class="pt-en">// PROJECT MEMO</span>
+      <span>项目备忘录</span><span class="pt-en">// PROJECT MEMO</span>
       <span class="count" id="projCount"></span>
-      <button class="proj-export no-print" id="projExportBtn" type="button">導出</button>
+      <button class="proj-export no-print" id="projExportBtn" type="button">导出</button>
     </div>
     <div class="proj-tabs no-print" id="projTabs"></div>
     <div class="proj-head">
       <div class="proj-name-row">
-        <span class="proj-field-label">項目名称 // NAME</span>
+        <span class="proj-field-label">项目名称 // NAME</span>
         <input type="text" id="projName" maxlength="40" placeholder="输入项目名称…" aria-label="项目名称">
       </div>
       <div class="proj-date-row">
@@ -1565,8 +1572,8 @@
         <input type="date" id="projStart" aria-label="开始日期">
         <span class="proj-arrow">→</span>
         <input type="date" id="projEnd" aria-label="结束日期">
-        <span class="proj-remain none" id="projRemain">期間未設定</span>
-        <button class="proj-del no-print" id="projDelBtn" type="button">項目削除</button>
+        <span class="proj-remain none" id="projRemain">未设置周期</span>
+        <button class="proj-del no-print" id="projDelBtn" type="button">删除项目</button>
       </div>
     </div>
     <div class="proj-grid">
@@ -1575,28 +1582,28 @@
         <div class="proj-add-row no-print">
           <input type="text" id="memberNameIn" maxlength="12" placeholder="名字" aria-label="成员名字" style="flex:0 0 82px">
           <input type="text" id="memberRoleIn" maxlength="16" placeholder="分工" aria-label="成员分工">
-          <button id="memberAddBtn" type="button">追加</button>
+          <button id="memberAddBtn" type="button">添加</button>
         </div>
         <div class="proj-list" id="memberList"></div>
       </div>
       <div class="proj-col">
-        <div class="proj-sub-title">項目待办 // TASKS<span class="proj-sub-count" id="ptodoCount"></span></div>
+        <div class="proj-sub-title">项目待办 // TASKS<span class="proj-sub-count" id="ptodoCount"></span></div>
         <div class="proj-add-row no-print">
           <input type="text" id="ptodoIn" maxlength="60" placeholder="添加项目待办…" aria-label="项目待办">
-          <button id="ptodoAddBtn" type="button">追加</button>
+          <button id="ptodoAddBtn" type="button">添加</button>
         </div>
         <div class="proj-list" id="ptodoList"></div>
       </div>
       <div class="proj-col">
-        <div class="proj-sub-title">項目流程 // FLOW<span class="proj-sub-count" id="pflowCount"></span></div>
+        <div class="proj-sub-title">项目流程 // FLOW<span class="proj-sub-count" id="pflowCount"></span></div>
         <div class="proj-add-row no-print">
           <input type="text" id="pflowIn" maxlength="60" placeholder="添加流程步骤…" aria-label="流程步骤">
-          <button id="pflowAddBtn" type="button">追加</button>
+          <button id="pflowAddBtn" type="button">添加</button>
         </div>
         <div class="proj-list" id="pflowList"></div>
       </div>
       <div class="proj-col">
-        <div class="proj-sub-title">項目預算 // BUDGET<span class="proj-sub-count" id="pbCount"></span></div>
+        <div class="proj-sub-title">项目预算 // BUDGET<span class="proj-sub-count" id="pbCount"></span></div>
         <div class="proj-budget-total no-print">
           <input type="number" id="pbTotalIn" min="0" step="0.01" placeholder="预算总额" aria-label="预算总额">
           <button id="pbTotalBtn" type="button">设定</button>
@@ -1604,7 +1611,7 @@
         <div class="proj-add-row no-print">
           <input type="text" id="pbUseIn" maxlength="30" placeholder="用途" aria-label="支出用途" style="flex:1 1 90px">
           <input type="number" id="pbAmtIn" min="0" step="0.01" placeholder="金额" aria-label="金额" style="flex:0 0 68px">
-          <button id="pbAddBtn" type="button">追加</button>
+          <button id="pbAddBtn" type="button">添加</button>
         </div>
         <div class="pb-list" id="pbList"></div>
         <div class="pb-sum" id="pbSum"></div>
@@ -1612,23 +1619,23 @@
     </div>
   </section>
 
-  <!-- 決議 ZONE：MAGI + 转盘（选项相互独立・各自入力） -->
+  <!-- 决议 ZONE：MAGI + 转盘（选项相互独立·各自输入） -->
   <div class="decision-zone">
     <div class="panel" id="secMagi">
       <div class="panel-title">
-        <span>MAGI 決議システム</span><span class="pt-en">// SUPER COMPUTER</span>
+        <span>MAGI 决议系统</span><span class="pt-en">// SUPER COMPUTER</span>
       </div>
       <div class="magi-intro">
         MELCHIOR-1 科学者側 / BALTHASAR-2 母側 / CASPAR-3 女側<br>
-        三電脳が多数決で採決。三者意見が完全不統一の場合は否決扱いで、多数決成立まで自動再抽選。
+        三台电脑按多数表决作出决议；若三方意见完全不一致则视为否决，并自动重新抽取直至形成多数。
       </div>
       <div class="no-print">
-        <div class="preset-label">プリセット // QUICK PRESETS（一键载入方案）</div>
+        <div class="preset-label">预设 // QUICK PRESETS（一键载入方案）</div>
         <div class="preset-row" id="presetRow"></div>
       </div>
       <div class="opt-row no-print">
         <input type="text" id="optInput" maxlength="40" placeholder="添加自定义选项…" aria-label="抽奖选项">
-        <button id="optAddBtn" type="button">追加</button>
+        <button id="optAddBtn" type="button">添加</button>
       </div>
       <div class="opt-list no-print" id="optList"></div>
       <div class="magi-units" id="magiUnits">
@@ -1651,26 +1658,26 @@
           <div class="mu-vote" data-unit="2">STANDBY</div>
         </div>
       </div>
-      <button class="magi-btn no-print" id="magiBtn" type="button">MAGI 決議開始</button>
+      <button class="magi-btn no-print" id="magiBtn" type="button">MAGI 决议开始</button>
       <div class="magi-result" id="magiResult"></div>
       <div class="magi-history" id="magiHistory"></div>
     </div>
 
     <div class="panel" id="secWheel">
       <div class="panel-title">
-        <span>ルーレット</span><span class="pt-en">// FORTUNE WHEEL</span>
+        <span>转盘</span><span class="pt-en">// FORTUNE WHEEL</span>
       </div>
       <div class="magi-intro">
-        多項選択を一回で決着。オプションは MAGI 決議とは独立（最大12件・別入力）。<br>
-        SPIN で回転、ポインターが指した項目が採択される。
+        一次从多个选项中选出结果。选项与 MAGI 决议相互独立（最多 12 项，分别输入）。<br>
+        点击 SPIN 开始旋转，指针指向的选项即为结果。
       </div>
       <div class="no-print">
-        <div class="preset-label">プリセット // QUICK PRESETS（一键载入方案）</div>
+        <div class="preset-label">预设 // QUICK PRESETS（一键载入方案）</div>
         <div class="preset-row" id="wheelPresetRow"></div>
       </div>
       <div class="opt-row no-print">
         <input type="text" id="wheelOptInput" maxlength="40" placeholder="添加转盘选项…" aria-label="转盘选项">
-        <button id="wheelOptAddBtn" type="button">追加</button>
+        <button id="wheelOptAddBtn" type="button">添加</button>
       </div>
       <div class="opt-list no-print" id="wheelOptList"></div>
       <div class="wheel-stage">
@@ -1678,7 +1685,7 @@
         <canvas id="wheelCanvas"></canvas>
         <div class="wheel-hub" id="wheelHub">NERV</div>
       </div>
-      <button class="wheel-btn no-print" id="spinBtn" type="button">SPIN // 回転開始</button>
+      <button class="wheel-btn no-print" id="spinBtn" type="button">SPIN // 开始旋转</button>
       <div class="wheel-result" id="wheelResult"></div>
     </div>
   </div>
@@ -1715,7 +1722,7 @@
         <div class="lg-field"><label>自定义分类</label><input type="text" id="lgNewCat" placeholder="留空则用上方分类"></div>
         <div class="lg-field"><label>日期</label><input type="date" id="lgDate" class="lg-date"></div>
         <div class="lg-field lg-note"><label>备注</label><input type="text" id="lgNote" placeholder="可选"></div>
-        <button class="lg-add" id="lgAddBtn" type="button">記録 // 添加</button>
+        <button class="lg-add" id="lgAddBtn" type="button">记录 // 添加</button>
       </div>
       <div class="lg-stats">
         <div class="lg-stat in"><div class="k">本月收入</div><div class="v" id="lgIn">¥0</div></div>
@@ -1745,7 +1752,7 @@
         <div class="lg-field" style="flex:1; min-width:160px"><label>物品</label><input type="text" id="shopText" placeholder="例如：牛奶、洗衣液…"></div>
         <div class="lg-field"><label>数量</label><input type="text" id="shopQty" class="shop-qty-input" placeholder="如 2 / 1箱"></div>
         <div class="lg-field"><label>分类</label><select id="shopCat"></select></div>
-        <button class="lg-add" id="shopAddBtn" type="button">追加 // 添加</button>
+        <button class="lg-add" id="shopAddBtn" type="button">添加 // 添加</button>
       </div>
       <div class="shop-list" id="shopList"></div>
       <div class="shop-foot no-print">
@@ -1804,7 +1811,7 @@
   <div class="footer-bar no-print">
     <button class="foot-btn" id="exportBtn" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-      導出当日計画
+      导出当日計画
     </button>
     <button class="foot-btn" id="printBtn" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>
@@ -1814,7 +1821,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
       清除当日已完成
     </button>
-    <span class="save-hint" id="saveHint">GOD'S IN HIS HEAVEN. ALL'S RIGHT WITH THE WORLD. // データはローカルに自動保存</span>
+    <span class="save-hint" id="saveHint">GOD'S IN HIS HEAVEN. ALL'S RIGHT WITH THE WORLD. // 数据已在本机自动保存</span>
   </div>
 </div>
 
@@ -1822,7 +1829,7 @@
 <div class="reminder-pop" id="reminderPop">
   <div class="rp-head">
     <span class="led warn blink"></span>
-    <span>リマインダー</span><span class="pt-en">// REMINDER</span>
+    <span>提醒</span><span class="pt-en">// REMINDER</span>
     <button id="rpClose" type="button" aria-label="关闭">&#10005;</button>
   </div>
   <div class="rp-list" id="reminderList"></div>
@@ -1859,9 +1866,9 @@
     nerv: {
       name: 'NERV // EVA',
       hub: 'NERV',
-      foot: "GOD'S IN HIS HEAVEN. ALL'S RIGHT WITH THE WORLD. // データはローカルに自動保存",
+      foot: "GOD'S IN HIS HEAVEN. ALL'S RIGHT WITH THE WORLD. // 数据已在本机自动保存",
       ring: '#ff7a1a',
-      emptyNote: '（作戦待機）',
+      emptyNote: '（作战待命）',
       segs: [
         { bg: '#ff7a1a', fg: '#1a0d00' },
         { bg: '#18202f', fg: '#e7eaf0' },
@@ -1872,9 +1879,9 @@
     rhodes: {
       name: 'RHODES // 明日方舟',
       hub: 'RHODES',
-      foot: '罗德島 PRTS 戦術端末 // 博士、作戦記録をアーカイブ済み',
+      foot: '罗德岛 PRTS 战术终端 // 博士，作战记录已归档',
       ring: '#4f8ff7',
-      emptyNote: '（待機指示を、博士）',
+      emptyNote: '（博士，请下达指示）',
       segs: [
         { bg: '#4f8ff7', fg: '#0a1530' },
         { bg: '#18202f', fg: '#e7eaf0' },
@@ -1885,9 +1892,9 @@
     rhine: {
       name: 'RHINE // 莱茵生命',
       hub: 'RHINE',
-      foot: '莱茵生命 生体工学端末 // 博士、実験記録をアーカイブ済み',
+      foot: '莱茵生命 生物工程终端 // 博士，实验记录已归档',
       ring: '#11b886',
-      emptyNote: '（サンプル待機中）',
+      emptyNote: '（样本待命中）',
       segs: [
         { bg: '#11b886', fg: '#ffffff' },
         { bg: '#e1ece8', fg: '#103029' },
@@ -2131,7 +2138,7 @@
     s.magiHistory = s.magiHistory.map(function (h) {
       return { t: h.t, opt: h.opt, method: h.method === 'WHEEL' ? 'WHEEL' : 'MAGI' };
     });
-    // 項目备忘录：多项目，各自含名称/期间/人员分工/待办/流程
+    // 项目备忘录：多项目，各自含名称/期间/人员分工/待办/流程
     if (!Array.isArray(s.projects) || !s.projects.length) {
       s.projects = [{ id: uid(), name: '', start: '', end: '', members: [], todos: [], flow: [], budget: 0, expenses: [] }];
     }
@@ -2157,7 +2164,7 @@
       s.weather = { lat: null, lon: null, name: '', region: '', last: null, updated: 0, autoTried: false, denied: false };
     }
     if (!s.weather.last || typeof s.weather.last !== 'object') s.weather.last = null;
-    // 周常任務：每周固定时间自动出现的任务模板 + 当日跳过记录
+    // 周常任务：每周固定时间自动出现的任务模板 + 当日跳过记录
     if (!Array.isArray(s.weekly)) s.weekly = [];
     s.weekly = s.weekly.map(function (w) {
       if (!PRIO[w.priority]) w.priority = 'mid';
@@ -2322,7 +2329,7 @@
     var p = parseDate(selectedDate);
     var isToday = selectedDate === fmtDate(new Date());
     dateMain.textContent = p.getFullYear() + '年' + (p.getMonth() + 1) + '月' + p.getDate() + '日 ' + weekdayCN(selectedDate);
-    dateSub.textContent = isToday ? 'TODAY // 作動中' : (dayDiff(selectedDate, fmtDate(new Date())) > 0 ? 'FUTURE // 計画' : 'PAST // 記録');
+    dateSub.textContent = isToday ? 'TODAY // 运行中' : (dayDiff(selectedDate, fmtDate(new Date())) > 0 ? 'FUTURE // 计划' : 'PAST // 记录');
     todayBtn.hidden = isToday;
     dueInput.value = selectedDate;
   }
@@ -2346,18 +2353,18 @@
     var done = list.filter(function (t) { return t.done; }).length;
     var pct = list.length ? Math.round(done / list.length * 100) : 0;
     progressFill.style.width = pct + '%';
-    progressNum.innerHTML = '完了 <b>' + done + '</b> / ' + list.length + ' 件（' + pct + '%）';
+    progressNum.innerHTML = '完成 <b>' + done + '</b> / ' + list.length + ' 项（' + pct + '%）';
 
     var overdue = carriedOver().length;
     var active = list.filter(function (t) { return !t.done; }).length;
-    statusText.textContent = '未完了 ' + (active + overdue) + ' / 総 ' + (list.length + overdue);
+    statusText.textContent = '未完成 ' + (active + overdue) + ' / 共 ' + (list.length + overdue);
     statusLed.className = 'led ' + (overdue ? 'alert blink' : (active ? 'warn' : 'on'));
 
     statsBox.innerHTML = '';
     [
       { cls: 'warn', text: '進行中 ' + active },
-      { cls: 'on', text: '完了 ' + done },
-      { cls: 'alert', text: '期限切れ ' + overdue }
+      { cls: 'on', text: '完成 ' + done },
+      { cls: 'alert', text: '已逾期 ' + overdue }
     ].forEach(function (it) {
       var s = el('span', 'stat');
       s.appendChild(el('span', 'led ' + it.cls));
@@ -2367,7 +2374,7 @@
 
     listExtra.innerHTML = '';
     if (list.length && done === list.length) {
-      listExtra.appendChild(el('div', 'all-done', '当日任務全て完了 // お疲れ様'));
+      listExtra.appendChild(el('div', 'all-done', '当日任务已全部完成 // 辛苦了'));
     }
 
     /* 当日未完成任务的四等优先级分布（S/A/B/C） */
@@ -2421,10 +2428,10 @@
       return (a.createdAt || 0) - (b.createdAt || 0);
     });
 
-    todoCount.textContent = list.length + ' 件';
+    todoCount.textContent = list.length + ' 项';
     todoList.innerHTML = '';
     if (!list.length) {
-      var msg = filter === 'done' ? 'まだ完了した任務はありません' : (filter === 'active' ? '未完了任務なし // 良好' : 'この日の任務なし // 追加して発令' + ipTheme().emptyNote);
+      var msg = filter === 'done' ? '还没有已完成的任务' : (filter === 'active' ? '暂无未完成任务 // 状态良好' : '当天暂无任务 // 添加后下发' + ipTheme().emptyNote);
       todoList.appendChild(el('div', 'empty', esc(msg)));
       return;
     }
@@ -2509,7 +2516,7 @@
   function renderTimeline() {
     var slots = ensureSlots(selectedDate).slice().sort(function (a, b) { return a.time < b.time ? -1 : 1; });
     var filled = slots.filter(function (s) { return s.text.trim(); }).length;
-    slotCount.textContent = filled + ' 件配置';
+    slotCount.textContent = filled + ' 项已配置';
     timelineBox.innerHTML = '';
     slots.forEach(function (s) { timelineBox.appendChild(slotNode(s)); });
   }
@@ -2529,7 +2536,7 @@
       s.text = text.value;
       save();
       var filled = ensureSlots(selectedDate).filter(function (x) { return x.text.trim(); }).length;
-      slotCount.textContent = filled + ' 件配置';
+      slotCount.textContent = filled + ' 项已配置';
     });
     var del = el('button', 'act-btn del no-print', '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.5 9.5h7L12 4"/></svg>');
     del.type = 'button'; del.title = '删除此时段';
@@ -2787,7 +2794,7 @@
         cell.appendChild(marks);
         cell.title = ds + ' ' + weekdayCN(ds)
           + (fest ? ' · ' + festLabel(fest) : '')
-          + (openN ? ' · 未完了 ' + openN + ' 件' : (doneN ? ' · 完了 ' + doneN + ' 件' : ''));
+          + (openN ? ' · 未完成 ' + openN + ' 项' : (doneN ? ' · 完成 ' + doneN + ' 项' : ''));
         cell.addEventListener('click', function () { calGotoDate(ds); });
         calGrid.appendChild(cell);
       })(i);
@@ -2808,10 +2815,10 @@
     now = now || new Date();
     var list = state.todos.filter(function (t) { return !t.published; })
       .sort(function (a, b) { return a.publishAt < b.publishAt ? -1 : 1; });
-    timedCount.textContent = list.length + ' 件待発';
+    timedCount.textContent = list.length + ' 项待下发';
     timedList.innerHTML = '';
     if (!list.length) {
-      timedList.appendChild(el('div', 'empty', '定時任務なし // 添加任務時可開啟「定時発令」'));
+      timedList.appendChild(el('div', 'empty', '暂无定时任务 // 添加任务时可开启「定时下发」'));
       return;
     }
     list.forEach(function (t) {
@@ -2820,7 +2827,7 @@
       var body = el('div', 'timed-body');
       body.appendChild(el('div', 'timed-text', esc(t.text)));
       var meta = el('div', 'timed-meta');
-      meta.appendChild(el('span', null, esc(t.publishAt.replace('T', ' ')) + ' 発令予定'));
+      meta.appendChild(el('span', null, esc(t.publishAt.replace('T', ' ')) + ' 预计下发'));
       meta.appendChild(el('span', 'tminus', fmtCountdown(pt - now)));
       body.appendChild(meta);
       var actions = el('div', 'timed-actions no-print');
@@ -2841,7 +2848,7 @@
   function publishTask(t) {
     t.published = true;
     save();
-    toast('任務發布 // ' + t.text, 'SCHEDULED PUBLISH', 'green');
+    toast('任务已下发 // ' + t.text, 'SCHEDULED PUBLISH', 'green');
     notify('定时任务已发布', t.text);
     renderTimed(); renderTodos(); renderProgress(); renderFilters(); renderWeek();
   }
@@ -2861,11 +2868,11 @@
     bellBadge.textContent = unread > 99 ? '99+' : String(unread);
     alertStrip.hidden = unread === 0;
     if (unread > 0) {
-      alertText.textContent = '未完了リマインダー ' + unread + ' 件 // 至急確認';
+      alertText.textContent = '未完成提醒 ' + unread + ' 项 // 请尽快查看';
     }
     reminderList.innerHTML = '';
     if (!items.length) {
-      reminderList.appendChild(el('div', 'rp-empty', '未読のリマインダーはありません<br>ALL CLEAR'));
+      reminderList.appendChild(el('div', 'rp-empty', '暂无未读提醒<br>ALL CLEAR'));
       return;
     }
     items.forEach(function (t) {
@@ -2874,7 +2881,7 @@
       item.appendChild(el('span', 'led ' + (overdue ? 'alert' : 'warn blink')));
       var body = el('div', 'rp-body');
       body.appendChild(el('div', 'rp-text', esc(t.text)));
-      body.appendChild(el('div', 'rp-meta', (overdue ? '期限切れ // ' : 'リマインダー // ') + t.due + (t.remindAt ? ' @ ' + t.remindAt.replace('T', ' ') : '')));
+      body.appendChild(el('div', 'rp-meta', (overdue ? '已逾期 // ' : '提醒 // ') + t.due + (t.remindAt ? ' @ ' + t.remindAt.replace('T', ' ') : '')));
       item.appendChild(body);
       item.addEventListener('click', function () {
         t.reminderRead = true;
@@ -2922,19 +2929,19 @@
       if (!t.published && t.publishAt && parseDT(t.publishAt) <= now) {
         t.published = true;
         changed = true;
-        toast('任務發布 // ' + t.text, 'SCHEDULED PUBLISH', 'green');
+        toast('任务已下发 // ' + t.text, 'SCHEDULED PUBLISH', 'green');
         notify('定时任务已发布', t.text);
       }
       // 到点提醒（未完成才提醒）
       if (t.published && !t.done && t.remindAt && !t.reminded && parseDT(t.remindAt) <= now) {
         t.reminded = true;
         changed = true;
-        toast('未完了リマインダー // ' + t.text, t.remindAt.replace('T', ' ') + ' 設定', 'red');
+        toast('未完成提醒 // ' + t.text, t.remindAt.replace('T', ' ') + ' 已设置提醒', 'red');
         notify('任务未完成提醒', t.text);
       }
     });
 
-    // 周常任務：跨天自动注入当天实例（幂等，同一天只跑一次）
+    // 周常任务：跨天自动注入当天实例（幂等，同一天只跑一次）
     if (today !== weeklyMatDate) {
       weeklyMatDate = today;
       if (materializeWeekly(today, now) > 0) { save(); changed = true; }
@@ -2946,7 +2953,7 @@
       if (n > 0) {
         state.eveningNoted = today;
         changed = true;
-        toast('本日分の未完了任務 ' + n + ' 件', '夜間リマインダー // 21:00', 'red');
+        toast('当日未完成任务 ' + n + ' 项', '晚间提醒 // 21:00', 'red');
         notify('还有 ' + n + ' 个今日任务未完成', '日程待办表');
       } else {
         state.eveningNoted = today;
@@ -2958,7 +2965,7 @@
     renderBell();
   }
 
-  /* ================= 決議：预设 / 选项 / 历史 ================= */
+  /* ================= 决议：预设 / 选项 / 历史 ================= */
   function magiOptions() { return state.magiOptions.filter(function (o) { return o.trim(); }); }
   function wheelOptions() { return state.wheelOptions.filter(function (o) { return o.trim(); }); }
 
@@ -2977,7 +2984,7 @@
       state.magiOptions = p.options.slice();
       save();
       renderMagiOptions();
-      toast('プリセット読込 // ' + p.name + '（' + p.options.length + '件）', 'PRESET', 'green');
+      toast('已载入预设 // ' + p.name + '（' + p.options.length + '项）', 'PRESET', 'green');
     });
   }
   function renderWheelPresets() {
@@ -2985,14 +2992,14 @@
       state.wheelOptions = p.options.slice();
       save();
       renderWheelOptions();
-      toast('ルーレット preset 読込 // ' + p.name + '（' + p.options.length + '件）', 'PRESET', 'green');
+      toast('已载入转盘预设 // ' + p.name + '（' + p.options.length + '项）', 'PRESET', 'green');
     });
   }
   function renderMagiOptions() {
     optList.innerHTML = '';
     var opts = magiOptions();
     if (!opts.length) {
-      optList.appendChild(el('span', 'opt-chip', '暫無オプション'));
+      optList.appendChild(el('span', 'opt-chip', '暂无选项'));
     }
     opts.forEach(function (o) {
       var chip = el('span', 'opt-chip');
@@ -3012,7 +3019,7 @@
     wheelOptList.innerHTML = '';
     var opts = wheelOptions();
     if (!opts.length) {
-      wheelOptList.appendChild(el('span', 'opt-chip', '暫無オプション'));
+      wheelOptList.appendChild(el('span', 'opt-chip', '暂无选项'));
     }
     opts.forEach(function (o) {
       var chip = el('span', 'opt-chip');
@@ -3032,7 +3039,7 @@
   function renderMagiHistory() {
     magiHistory.innerHTML = '';
     if (!state.magiHistory.length) return;
-    magiHistory.appendChild(el('div', 'mh-title', '前回の決議 // HISTORY'));
+    magiHistory.appendChild(el('div', 'mh-title', '上次决议 // HISTORY'));
     state.magiHistory.slice(-5).reverse().forEach(function (h) {
       var row = el('div', 'mh-item');
       row.appendChild(el('span', 'mh-t', esc(h.t)));
@@ -3052,7 +3059,7 @@
     renderMagiHistory();
   }
 
-  /* ================= MAGI 決議（多数决） ================= */
+  /* ================= MAGI 决议（多数决） ================= */
   var MAGI_MAX_SPLITS = 30; // 连续分裂的安全上限（三票全异的概率随次数指数衰减，实际几乎不可达）
   var magiBusy = false, magiSplits = 0;
   function magiResetUnits() {
@@ -3067,15 +3074,15 @@
     if (!retry) magiSplits = 0; // 用户手动发起时才清零；自动再抽选沿袭否决计数
     var opts = magiOptions();
     if (opts.length < 2) {
-      toast('オプションを2つ以上指定してください', 'MAGI // 入力エラー', 'red');
+      toast('请至少指定两个选项', 'MAGI // 输入有误', 'red');
       return;
     }
     magiBusy = true;
     magiBtn.disabled = true;
-    magiBtn.textContent = magiSplits > 0 ? '再決議中…（否決 ' + magiSplits + ' 回）' : '決議中…';
+    magiBtn.textContent = magiSplits > 0 ? '重新决议中…（否决 ' + magiSplits + ' 次）' : '决议中…';
     magiResult.innerHTML = magiSplits > 0
-      ? '<div class="magi-split">否決 ' + magiSplits + ' 回 // RE-DELIBERATION（再抽選）</div>'
-      : '<div class="magi-status">DELIBERATION // 三電脳が計算中</div>';
+      ? '<div class="magi-split">否决 ' + magiSplits + ' 次 // RE-DELIBERATION（重新抽取）</div>'
+      : '<div class="magi-status">DELIBERATION // 三台电脑正在计算</div>';
     magiResetUnits();
 
     var cyc = setInterval(function () {
@@ -3109,30 +3116,30 @@
     Object.keys(counts).forEach(function (k) { if (counts[k] > bn) { bn = counts[k]; best = k; } });
 
     if (bn < 2) {
-      // 三者意見完全不統一 → 否決扱い。多数決成立するまで自動で再抽選し続ける
+      // 三方意见完全不一致 → 视为否决，自动重新抽取直到形成多数
       magiSplits++;
       if (magiSplits < MAGI_MAX_SPLITS) {
-        magiResult.innerHTML = '<div class="magi-split">否決 // REJECTED（分裂 ' + magiSplits + ' 回目 → 再抽選）</div>';
+        magiResult.innerHTML = '<div class="magi-split">否决 // REJECTED（分歧 ' + magiSplits + ' 次 → 重新抽取）</div>';
         for (var i = 0; i < 3; i++) magiLeds[i].className = 'led alert blink';
         setTimeout(function () { magiStart(true); }, 900);
         return;
       }
-      // 安全上限（概率上几乎不可达）：仍分裂则随机採択并明示
+      // 安全上限（概率上几乎不可达）：仍分裂则随机选定并明示
       var fb = magiOptions()[Math.floor(Math.random() * magiOptions().length)];
-      magiSettle(fb, '決議分裂 ' + magiSplits + ' 回 // 仍未達多数決（安全上限）');
+      magiSettle(fb, '决议分歧 ' + magiSplits + ' 次 // 仍未形成多数（安全上限）');
       return;
     }
 
     var agree = [];
     votes.forEach(function (v, idx) { if (v === best) agree.push(UNIT_NAMES[idx]); });
-    var note = '3台中' + bn + '台が同意 // ' + agree.join(' + ');
-    if (magiSplits > 0) note = '否決 ' + magiSplits + ' 回の後、' + note;
+    var note = '3 台中 ' + bn + ' 台同意 // ' + agree.join(' + ');
+    if (magiSplits > 0) note = '否决 ' + magiSplits + ' 次后，' + note;
     magiSettle(best, note);
   }
   function magiSettle(winner, note) {
     magiResult.innerHTML = '';
     var v = el('div', 'magi-verdict');
-    v.appendChild(el('div', 'magi-verdict-label', 'MAGI 決議 // DECISION'));
+    v.appendChild(el('div', 'magi-verdict-label', 'MAGI 决议 // DECISION'));
     v.appendChild(el('div', 'magi-verdict-text', esc(winner)));
     v.appendChild(el('div', 'magi-stamp', '認可'));
     v.appendChild(el('div', 'magi-note', esc(note)));
@@ -3141,10 +3148,10 @@
     pushHistory(winner, 'MAGI');
     magiBusy = false; magiSplits = 0;
     magiBtn.disabled = false;
-    magiBtn.textContent = 'MAGI 決議開始';
+    magiBtn.textContent = 'MAGI 决议开始';
   }
 
-  /* ================= 转盘（多項一次決着） ================= */
+  /* ================= 转盘（多項一次结果） ================= */
   var wheelAngle = 0, spinning = false;
   function renderWheel() {
     var ctx = wheelCanvas.getContext && wheelCanvas.getContext('2d');
@@ -3220,13 +3227,13 @@
     if (spinning) return;
     var opts = wheelOptions();
     if (opts.length < 2) {
-      toast('ルーレットにはオプションが2つ以上必要です', 'WHEEL // 入力エラー', 'red');
+      toast('转盘至少需要两个选项', 'WHEEL // 输入有误', 'red');
       return;
     }
     spinning = true;
     spinBtn.disabled = true;
-    spinBtn.textContent = '回転中…';
-    wheelResult.innerHTML = '<div class="wheel-status">SPINNING // 回転中</div>';
+    spinBtn.textContent = '旋转中…';
+    wheelResult.innerHTML = '<div class="wheel-status">SPINNING // 旋转中</div>';
 
     var seg = 360 / opts.length;
     var winner = Math.floor(Math.random() * opts.length);
@@ -3258,16 +3265,16 @@
     var winner = opts[idx] || opts[0];
     wheelResult.innerHTML = '';
     var v = el('div', 'wheel-verdict');
-    v.appendChild(el('div', 'wv-label', 'ルーレット決着 // RESULT'));
+    v.appendChild(el('div', 'wv-label', '转盘结果 // RESULT'));
     v.appendChild(el('div', 'wv-text', esc(winner)));
-    v.appendChild(el('div', 'wv-stamp', '決着'));
-    v.appendChild(el('div', 'wv-note', '全 ' + opts.length + ' 項目より採択'));
+    v.appendChild(el('div', 'wv-stamp', '结果'));
+    v.appendChild(el('div', 'wv-note', '共 ' + opts.length + ' 项中选定'));
     wheelResult.appendChild(v);
     pushHistory(winner, 'WHEEL');
-    toast('ルーレット決着 // ' + winner, 'WHEEL', 'green');
+    toast('转盘结果 // ' + winner, 'WHEEL', 'green');
     spinning = false;
     spinBtn.disabled = false;
-    spinBtn.textContent = 'SPIN // 回転開始';
+    spinBtn.textContent = 'SPIN // 开始旋转';
   }
 
   /* ================= 答案之書 ================= */
@@ -3285,11 +3292,11 @@
     }
     abHistory.innerHTML = '';
     if (!hist.length) return;
-    abHistory.appendChild(el('div', 'ab-h-title', '前回の回答 // HISTORY'));
+    abHistory.appendChild(el('div', 'ab-h-title', '上次回答 // HISTORY'));
     hist.slice(0, 5).forEach(function (h) {
       var row = el('div', 'ab-h-item');
       row.appendChild(el('span', 'ah-t', esc(h.t)));
-      row.appendChild(el('span', 'ah-q', esc(h.q || '無題')));
+      row.appendChild(el('span', 'ah-q', esc(h.q || '无題')));
       row.appendChild(el('span', 'ah-a', esc(h.a)));
       abHistory.appendChild(row);
     });
@@ -3347,7 +3354,7 @@
     luckEl.style.color = LUCK_COLORS[h.luck];
     divResult.appendChild(luckEl);
     if (last.toIdx >= 0) {
-      divResult.appendChild(el('div', 'dr-change', '動爻あり → 之卦：' + esc(HEXES[last.toIdx].name)));
+      divResult.appendChild(el('div', 'dr-change', '有动爻 → 变卦：' + esc(HEXES[last.toIdx].name)));
     }
   }
   function divFinish() {
@@ -3372,7 +3379,7 @@
   function divToss() {
     if (state.divination.lines.length >= 6) {
       state.divination.lines = [];
-      toast('新たな起卦 // 六爻をリセット', 'DIVINATION');
+      toast('重新起卦 // 六爻已重置', 'DIVINATION');
     }
     state.divination.lines.push(tossLine());
     save();
@@ -3390,7 +3397,7 @@
     state.divination.lines = [];
     save();
     renderDiv();
-    toast('六爻をリセット // RESET', 'DIVINATION');
+    toast('六爻已重置 // RESET', 'DIVINATION');
   }
 
   /* ================= 今日運勢 ================= */
@@ -3421,7 +3428,7 @@
       fortGrid.appendChild(cell);
     });
     fortYj.innerHTML = '簽文 // ' + esc(f.text) + '<br>' +
-      '<span class="yj-k">宜</span> ' + esc(f.yi.join('・')) + '　<span class="yj-k">忌</span> ' + esc(f.ji.join('・'));
+      '<span class="yj-k">宜</span> ' + esc(f.yi.join('·')) + '　<span class="yj-k">忌</span> ' + esc(f.ji.join('·'));
   }
 
   /* ================= 记账本（分类 + 支出占比扇形图） ================= */
@@ -3922,13 +3929,13 @@
     todoInput.value = '';
     todoInput.focus();
     renderTodos(); renderProgress(); renderFilters(); renderWeek(); renderTimed();
-    if (!published) toast('定時任務を登録 // ' + timedInput.value.replace('T', ' ') + ' に発令', 'TIMED', 'green');
+    if (!published) toast('已登记定时任务 // ' + timedInput.value.replace('T', ' ') + ' 下发', 'TIMED', 'green');
   }
 
   /* ================= 模式切换 ================= */
   function applyMode() {
     document.documentElement.setAttribute('data-mode', state.mode);
-    modeBtn.textContent = state.mode === 'alert' ? '警戒モード' : '通常モード';
+    modeBtn.textContent = state.mode === 'alert' ? '警戒模式' : '常规模式';
   }
 
   /* ================= IP 主题切换（EVA / 明日方舟·罗德岛 / 莱茵生命） ================= */
@@ -3947,7 +3954,7 @@
     if (!IP_THEMES[ip] || ip === state.ip) return;
     state.ip = ip;
     save(); applyTheme();
-    toast(ipTheme().name + ' へ接続 // THEME SYNC', 'IP');
+    toast(ipTheme().name + ' 已连接 // THEME SYNC', 'IP');
     sweepTheme();
   }
   function sweepTheme() {
@@ -3982,16 +3989,16 @@
     }
     if (state.magiHistory.length) {
       lines.push('');
-      lines.push('【決議历史（最近5条）】');
+      lines.push('【决议历史（最近5条）】');
       state.magiHistory.slice(-5).reverse().forEach(function (h) {
         lines.push(h.t + '  [' + h.method + ']  ' + h.opt);
       });
     }
     if (state.weekly.length) {
       lines.push('');
-      lines.push('【周常任務模板】');
+      lines.push('【周常任务模板】');
       state.weekly.forEach(function (w) {
-        lines.push('・' + w.text + ' — ' + weeklyDaysLabel(w.days) + ' ' + (w.time || '08:00') +
+        lines.push('·' + w.text + ' — ' + weeklyDaysLabel(w.days) + ' ' + (w.time || '08:00') +
           '（等級' + (PRIO[w.priority] || PRIO.mid).label + ' · ' + (w.category || '其他') + (w.enabled ? '' : ' · 停用') + '）');
       });
     }
@@ -4053,7 +4060,7 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
-  /* ================= 項目备忘录 ================= */
+  /* ================= 项目备忘录 ================= */
   function activeProject() {
     for (var i = 0; i < state.projects.length; i++) {
       if (state.projects[i].id === state.activeProject) return state.projects[i];
@@ -4064,24 +4071,24 @@
   function daysBetween(a, b) { return Math.round((parseDate(a) - parseDate(b)) / 86400000); }
   function projRemainLabel(p) {
     var today = fmtDate(new Date());
-    if (!p.start && !p.end) return { text: '期間未設定', cls: 'none' };
-    if (p.start && p.end && p.end < p.start) return { text: '日程範囲異常', cls: 'over' };
-    if (p.start && p.start > today) return { text: '開始まで ' + daysBetween(p.start, today) + ' 日', cls: 'warn' };
+    if (!p.start && !p.end) return { text: '未设置周期', cls: 'none' };
+    if (p.start && p.end && p.end < p.start) return { text: '日期范围有误', cls: 'over' };
+    if (p.start && p.start > today) return { text: '距离开始 ' + daysBetween(p.start, today) + ' 日', cls: 'warn' };
     if (p.end) {
       var r = daysBetween(p.end, today);
-      if (r < 0) return { text: '期限切れ ' + (-r) + ' 日', cls: 'over' };
-      if (r === 0) return { text: '本日が終了日', cls: 'warn' };
-      return { text: '残り ' + r + ' 日', cls: 'ok' };
+      if (r < 0) return { text: '已逾期 ' + (-r) + ' 日', cls: 'over' };
+      if (r === 0) return { text: '今天为结束日', cls: 'warn' };
+      return { text: '剩余 ' + r + ' 日', cls: 'ok' };
     }
-    return { text: '開始済み（終了日未設定）', cls: 'ok' };
+    return { text: '已开始（未设结束日）', cls: 'ok' };
   }
   function renderProjTabs() {
     projTabs.innerHTML = '';
     state.projects.forEach(function (p) {
       var b = el('button', 'proj-tab' + (p.id === state.activeProject ? ' active' : ''));
       b.type = 'button';
-      b.title = p.name.trim() || '未命名項目';
-      b.appendChild(document.createTextNode(p.name.trim() || '未命名項目'));
+      b.title = p.name.trim() || '未命名项目';
+      b.appendChild(document.createTextNode(p.name.trim() || '未命名项目'));
       var open = p.todos.filter(function (t) { return !t.done; }).length +
                  p.flow.filter(function (t) { return !t.done; }).length;
       if (open > 0) b.appendChild(el('span', 'n', '·' + open));
@@ -4093,7 +4100,7 @@
       });
       projTabs.appendChild(b);
     });
-    var nb = el('button', 'proj-tab new', '＋ 新規項目');
+    var nb = el('button', 'proj-tab new', '＋ 新建项目');
     nb.type = 'button';
     nb.addEventListener('click', newProject);
     projTabs.appendChild(nb);
@@ -4108,14 +4115,14 @@
     projRemain.className = 'proj-remain ' + rl.cls;
     var open = p.todos.filter(function (t) { return !t.done; }).length +
                p.flow.filter(function (t) { return !t.done; }).length;
-    projCount.textContent = '項目 ' + state.projects.length + ' // 未完了 ' + open + ' 件';
+    projCount.textContent = '项目 ' + state.projects.length + ' // 未完成 ' + open + ' 项';
   }
   function renderMembers() {
     var p = activeProject();
     memberCount.textContent = p.members.length + ' 名';
     memberList.innerHTML = '';
     if (!p.members.length) {
-      memberList.appendChild(el('div', 'proj-empty', 'メンバー未登録'));
+      memberList.appendChild(el('div', 'proj-empty', '尚未添加成员'));
       return;
     }
     p.members.forEach(function (m, i) {
@@ -4138,7 +4145,7 @@
     ptodoCount.textContent = done + '/' + p.todos.length;
     ptodoList.innerHTML = '';
     if (!p.todos.length) {
-      ptodoList.appendChild(el('div', 'proj-empty', 'タスクなし // 追加して発令'));
+      ptodoList.appendChild(el('div', 'proj-empty', '暂无任务 // 添加后下发'));
       return;
     }
     p.todos.forEach(function (t) {
@@ -4168,7 +4175,7 @@
     pflowCount.textContent = done + '/' + p.flow.length;
     pflowList.innerHTML = '';
     if (!p.flow.length) {
-      pflowList.appendChild(el('div', 'proj-empty', 'フロー未定義'));
+      pflowList.appendChild(el('div', 'proj-empty', '未定义流程'));
       return;
     }
     p.flow.forEach(function (t, i) {
@@ -4218,7 +4225,7 @@
     pbList.innerHTML = '';
     var exps = p.expenses || [];
     if (!exps.length) {
-      pbList.appendChild(el('div', 'proj-empty', '経費未記録 // 追加支出用途'));
+      pbList.appendChild(el('div', 'proj-empty', '暂无费用记录 // 添加支出用途'));
     } else {
       exps.forEach(function (e) {
         var row = el('div', 'pb-item');
@@ -4274,12 +4281,12 @@
     state.activeProject = p.id;
     save(); renderProject();
     projName.focus();
-    toast('新規項目を作成 // PROJECT CREATED', 'MEMO', 'green');
+    toast('已新建项目 // PROJECT CREATED', 'MEMO', 'green');
   }
   function addMember() {
     var n = memberNameIn.value.trim(), r = memberRoleIn.value.trim();
     if (!n && !r) { memberNameIn.focus(); return; }
-    activeProject().members.push({ name: n || '（名前未入力）', role: r });
+    activeProject().members.push({ name: n || '（未填写姓名）', role: r });
     save(); renderMembers();
     memberNameIn.value = ''; memberRoleIn.value = '';
     memberNameIn.focus();
@@ -4300,24 +4307,24 @@
   }
   function projectMemoText(p) {
     var L = [];
-    L.push('項目备忘录 // ' + (p.name.trim() || '未命名項目'));
+    L.push('项目备忘录 // ' + (p.name.trim() || '未命名项目'));
     L.push('期間: ' + (p.start || '未定') + ' → ' + (p.end || '未定') + '（' + projRemainLabel(p).text + '）');
     L.push('');
     L.push('【人員分工】');
     if (!p.members.length) L.push('（无）');
-    p.members.forEach(function (m) { L.push('・' + m.name + (m.role ? ' — ' + m.role : '')); });
+    p.members.forEach(function (m) { L.push('·' + m.name + (m.role ? ' — ' + m.role : '')); });
     L.push('');
-    L.push('【項目待办】');
+    L.push('【项目待办】');
     if (!p.todos.length) L.push('（无）');
     p.todos.forEach(function (t) { L.push((t.done ? '[x]' : '[ ]') + ' ' + t.text); });
     L.push('');
-    L.push('【項目流程】');
+    L.push('【项目流程】');
     if (!p.flow.length) L.push('（无）');
     p.flow.forEach(function (t, i) {
       L.push(String(i + 1).padStart(2, '0') + '. ' + (t.done ? '[x] ' : '[ ] ') + t.text);
     });
     L.push('');
-    L.push('【項目預算 // BUDGET】');
+    L.push('【项目预算 // BUDGET】');
     if (!p.budget && !(p.expenses && p.expenses.length)) {
       L.push('（无）');
     } else {
@@ -4325,7 +4332,7 @@
       var spent = projExpenseTotal(p);
       if (p.expenses && p.expenses.length) {
         L.push('支出明細:');
-        p.expenses.forEach(function (e) { L.push('・' + e.use + ' — ¥' + fmtMoney(e.amount)); });
+        p.expenses.forEach(function (e) { L.push('·' + e.use + ' — ¥' + fmtMoney(e.amount)); });
       }
       L.push('支出合計: ¥' + fmtMoney(spent) + ' / 残額: ¥' + fmtMoney((p.budget || 0) - spent));
     }
@@ -4335,14 +4342,14 @@
     var blob = new Blob([projectMemoText(activeProject())], { type: 'text/plain;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = '項目备忘录_' + (activeProject().name.trim() || 'project') + '.txt';
+    a.download = '项目备忘录_' + (activeProject().name.trim() || 'project') + '.txt';
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-    toast('項目备忘录を導出 // EXPORTED', 'MEMO', 'green');
+    toast('已导出项目备忘录 // EXPORTED', 'MEMO', 'green');
   }
 
-  /* ================= 周常任務（每周固定任务） ================= */
+  /* ================= 周常任务（每周固定任务） ================= */
   var WD_LABEL = ['日', '一', '二', '三', '四', '五', '六'];
   var weeklyPick = [];          // 添加表单中选中的星期
   var weeklyMatDate = '';       // tick 跨天守卫：已注入实例的日期
@@ -4351,7 +4358,7 @@
     return state.weekly.filter(function (w) { return w.enabled && w.days.indexOf(dow) >= 0; });
   }
   function weeklyDaysLabel(days) {
-    if (!days || !days.length) return '未設定';
+    if (!days || !days.length) return '未设置';
     var ds = days.slice().sort();
     if (ds.length === 7) return '毎日';
     if (ds.length === 5 && [1, 2, 3, 4, 5].every(function (d) { return ds.indexOf(d) >= 0; })) return '工作日';
@@ -4428,7 +4435,7 @@
   function addWeekly() {
     var v = weeklyIn.value.trim();
     if (!v) { weeklyIn.focus(); return; }
-    if (!weeklyPick.length) { toast('曜日を選択してください', 'WEEKLY // 入力エラー', 'red'); weeklyDays.children[0].focus(); return; }
+    if (!weeklyPick.length) { toast('请选择星期', 'WEEKLY // 输入有误', 'red'); weeklyDays.children[0].focus(); return; }
     var days = weeklyPick.slice().sort();
     var w = {
       id: uid(), text: v, days: days, time: weeklyTime.value || '08:00',
@@ -4444,15 +4451,15 @@
     materializeWeekly(selectedDate);
     materializeWeekly(fmtDate(new Date()));
     renderTodos(); renderProgress(); renderFilters(); renderWeek();
-    toast('周常任務を登録 // ' + weeklyDaysLabel(days) + ' ' + w.time, 'WEEKLY', 'green');
+    toast('已登记周常任务 // ' + weeklyDaysLabel(days) + ' ' + w.time, 'WEEKLY', 'green');
   }
   function renderWeekly() {
     weeklyCount.textContent = state.weekly.length
-      ? state.weekly.length + ' 件 // 本周 ' + weeklyWeekCount() + ' 回'
+      ? state.weekly.length + ' 项 // 本周 ' + weeklyWeekCount() + ' 回'
       : '';
     weeklyList.innerHTML = '';
     if (!state.weekly.length) {
-      weeklyList.appendChild(el('div', 'empty', '周常任務なし // 設定すると毎週自動出現'));
+      weeklyList.appendChild(el('div', 'empty', '暂无周常任务 // 设置后每周自动出现'));
       return;
     }
     state.weekly.forEach(function (w) {
@@ -4476,9 +4483,9 @@
           materializeWeekly(selectedDate);
           materializeWeekly(fmtDate(new Date()));
           renderTodos(); renderProgress(); renderFilters();
-          toast('周常任務を有効化 // ' + w.text, 'WEEKLY', 'green');
+          toast('已启用周常任务 // ' + w.text, 'WEEKLY', 'green');
         } else {
-          toast('周常任務を停止 // ' + w.text, 'WEEKLY', 'red');
+          toast('已停用周常任务 // ' + w.text, 'WEEKLY', 'red');
         }
       });
       row.appendChild(tg);
@@ -4488,7 +4495,7 @@
       del.addEventListener('click', function () {
         state.weekly = state.weekly.filter(function (x) { return x.id !== w.id; });
         save(); renderWeekly(); renderWeek();
-        toast('周常任務を削除 // ' + w.text, 'WEEKLY', 'red');
+        toast('已删除周常任务 // ' + w.text, 'WEEKLY', 'red');
       });
       row.appendChild(del);
       weeklyList.appendChild(row);
@@ -4572,7 +4579,7 @@
   modeBtn.addEventListener('click', function () {
     state.mode = state.mode === 'alert' ? 'normal' : 'alert';
     save(); applyMode(); renderWheel();
-    toast(state.mode === 'alert' ? '警戒モードへ移行 // CONDITION RED' : '通常モードへ復帰 // CONDITION GREEN', 'MODE');
+    toast(state.mode === 'alert' ? '已切换到警戒模式 // CONDITION RED' : '已恢复常规模式 // CONDITION GREEN', 'MODE');
   });
   ipBtn.addEventListener('click', function () {
     var idx = IP_ORDER.indexOf(state.ip);
@@ -4619,7 +4626,7 @@
   function addOption() {
     var v = optInput.value.trim();
     if (!v) return;
-    if (state.magiOptions.length >= 12) { toast('オプションは最大12件まで', 'MAGI // 上限', 'red'); return; }
+    if (state.magiOptions.length >= 12) { toast('选项最多 12 项', 'MAGI // 上限', 'red'); return; }
     state.magiOptions.push(v);
     save(); renderMagiOptions();
     optInput.value = ''; optInput.focus();
@@ -4627,13 +4634,13 @@
   function addWheelOption() {
     var v = wheelOptInput.value.trim();
     if (!v) return;
-    if (state.wheelOptions.length >= 12) { toast('ルーレットのオプションは最大12件まで', 'WHEEL // 上限', 'red'); return; }
+    if (state.wheelOptions.length >= 12) { toast('转盘选项最多 12 项', 'WHEEL // 上限', 'red'); return; }
     state.wheelOptions.push(v);
     save(); renderWheelOptions();
     wheelOptInput.value = ''; wheelOptInput.focus();
   }
 
-  // 項目备忘录
+  // 项目备忘录
   projName.addEventListener('input', function () {
     activeProject().name = projName.value;
     save(); renderProjTabs(); renderProjectHead();
@@ -4647,13 +4654,13 @@
     save(); renderProjectHead();
   });
   projDelBtn.addEventListener('click', function () {
-    if (state.projects.length <= 1) { toast('最後の項目は削除できません', 'MEMO', 'red'); return; }
+    if (state.projects.length <= 1) { toast('不能删除最后一个项目', 'MEMO', 'red'); return; }
     var p = activeProject();
-    if (!confirm('項目「' + (p.name.trim() || '未命名項目') + '」を削除しますか？\n人員・待办・流程も全て削除されます。')) return;
+    if (!confirm('项目「' + (p.name.trim() || '未命名项目') + '」确认删除吗？\n人员、待办、流程也会一并删除。')) return;
     state.projects = state.projects.filter(function (x) { return x.id !== p.id; });
     state.activeProject = state.projects[0].id;
     save(); renderProject();
-    toast('項目を削除 // PROJECT DELETED', 'MEMO', 'red');
+    toast('项目已删除 // PROJECT DELETED', 'MEMO', 'red');
   });
   projExportBtn.addEventListener('click', exportProject);
   pbTotalBtn.addEventListener('click', setBudgetTotal);

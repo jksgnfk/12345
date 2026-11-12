@@ -28,7 +28,7 @@
       var f = $('todoFrame');
       if (f) {
         try { f.contentWindow.location.reload(); }
-        catch (err) { f.src = './todo.html'; }
+        catch (err) { f.src = './todo.html?embed=1'; }
       }
     }
   });
@@ -40,7 +40,7 @@
   window.CyPlanner = {
     onShow: function () {
       var f = $('todoFrame');
-      if (f && !f.getAttribute('src')) f.src = './todo.html';
+      if (f && !f.getAttribute('src')) f.src = './todo.html?embed=1';
     }
   };
   window.CyGuide = { open: openGuide, close: closeGuide };

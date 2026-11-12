@@ -1,7 +1,7 @@
 {
-  "name": "宸阳书院报销系统 · 作战终端",
-  "short_name": "报销终端",
-  "description": "报销、审核、公告、项目协同、世界公屏与纯本地日程待办的一体化工作台",
+  "name": "宸阳书院PRTS",
+  "short_name": "宸阳PRTS",
+  "description": "宸阳书院PRTS：报销提交端、报销审核端、行事历、项目协同、世界公屏与纯本地日程待办的一体化工作台",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

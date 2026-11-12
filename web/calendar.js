@@ -1,0 +1,438 @@
+/* ============================================================
+ * 宸阳书院PRTS · 行事历提交 / 行事历审核
+ * 独立数据域：仅通过 /api/calendar 与 data/calendar.json 交互，
+ * 附件存 data/calendar-files/，与报销 state.json 完全隔离、互不干涉。
+ * 审核密钥只在服务端校验（SHA-256 摘要），前端不保存任何明文。
+ * ============================================================ */
+(function () {
+  'use strict';
+  var Z = (typeof window !== 'undefined' && window.CyZip) || {};
+  var MAX_FILES = 30, MAX_ONE = 15 * 1024 * 1024, POLL_MS = 6000;
+  var S = {
+    items: [], rev: 0, tab: '', unlocked: false, key: '', cid: '',
+    picked: [], sel: {}, filter: 'all', rejectId: '', busy: false,
+    timer: null, loading: false
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toast(m) { if (window.CyToast) window.CyToast(m); }
+  function cut(v, n) { return String(v == null ? '' : v).slice(0, n); }
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  function fmt(t) {
+    var d = new Date(Number(t) || 0);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function safeName(s) {
+    return String(s || '').replace(/[\\/:*?"<>|\r\n\t]/g, '_').replace(/^\.+/, '').slice(0, 48) || '未命名';
+  }
+  function ext(name) {
+    var m = /\.([A-Za-z0-9]{1,8})$/.exec(String(name || ''));
+    return m ? m[1].toLowerCase() : 'bin';
+  }
+  function cid() {
+    var k = 'cy_cal_client_id', v = '';
+    try { v = localStorage.getItem(k) || ''; } catch (e) { }
+    if (!v) {
+      v = 'C' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      try { localStorage.setItem(k, v); } catch (e) { }
+    }
+    return v;
+  }
+  function api(body) {
+    return fetch('./api/calendar', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.text().then(function (txt) {
+        var j = {}; try { j = JSON.parse(txt || '{}'); } catch (e) { j = {}; }
+        if (!r.ok || j.ok === false) throw new Error(j.msg || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+  function b64(u8) {
+    var s = '';
+    for (var i = 0; i < u8.length; i += 0x8000) {
+      s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    }
+    return btoa(s);
+  }
+  function readAsBytes(f) {
+    if (f.arrayBuffer) return f.arrayBuffer().then(function (b) { return new Uint8Array(b); });
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(new Uint8Array(fr.result)); };
+      fr.onerror = function () { rej(new Error('读取文件失败')); };
+      fr.readAsArrayBuffer(f);
+    });
+  }
+  function isImage(mime, name) {
+    return /^image\//.test(mime || '') || /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(name || '');
+  }
+
+  /* ---------------- 数据 ---------------- */
+  function refresh(silent) {
+    if (S.loading) return Promise.resolve();
+    S.loading = true;
+    return api({ action: 'list', since: S.rev }).then(function (j) {
+      S.items = j.items || []; S.rev = j.rev || 0;
+      render();
+    }).catch(function (e) { if (!silent) toast('行事历数据加载失败：' + e.message); })
+      .then(function () { S.loading = false; });
+  }
+  function startPoll() {
+    if (S.timer) return;
+    S.timer = setInterval(function () {
+      if (S.tab === 'calsubmit' || S.tab === 'calaudit') refresh(true);
+    }, POLL_MS);
+  }
+  function stopPoll() { if (S.timer) { clearInterval(S.timer); S.timer = null; } }
+
+  /* ---------------- 提交页 ---------------- */
+  function renderPicked() {
+    var box = $('calFileList'); if (!box) return;
+    if (!S.picked.length) {
+      box.innerHTML = '<span class="hint">尚未选择附件。可一次选择多份图片或文件，最多 30 份、单份不超过 15 MB。</span>';
+      return;
+    }
+    box.innerHTML = S.picked.map(function (f, i) {
+      return '<span class="cal-chip">' + (isImage(f.type, f.name) ? '🖼' : '📎') + ' ' +
+        esc(cut(f.name, 40)) + ' <i>' + Math.max(1, Math.round(f.size / 1024)) + ' KB</i>' +
+        '<button type="button" data-cal="unpick" data-i="' + i + '" title="移除">×</button></span>';
+    }).join('');
+  }
+  function onPick(files) {
+    var add = Array.prototype.slice.call(files || []);
+    var skipped = 0, big = 0;
+    add.forEach(function (f) {
+      if (S.picked.length >= MAX_FILES) { skipped++; return; }
+      if (f.size > MAX_ONE) { big++; return; }
+      S.picked.push(f);
+    });
+    renderPicked();
+    if (skipped) toast('附件最多 30 份，已忽略 ' + skipped + ' 份');
+    else if (big) toast('有 ' + big + ' 份文件超过 15 MB，已忽略');
+  }
+  function uploadPicked() {
+    var jobs = S.picked.map(function (f) {
+      var key = 'cal' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      return readAsBytes(f).then(function (u8) {
+        return api({ action: 'putFile', key: key, data: b64(u8) });
+      }).then(function () {
+        return { key: key, name: cut(f.name, 120), size: f.size, mime: cut(f.type || '', 80) };
+      });
+    });
+    return Promise.all(jobs);
+  }
+  function submit() {
+    if (S.busy) return;
+    var reason = ($('calReason') || {}).value || '', need = ($('calNeed') || {}).value || '';
+    var from = ($('calFrom') || {}).value || '';
+    if (!reason.trim()) { toast('请填写事由'); return; }
+    if (!need.trim()) { toast('请填写需要'); return; }
+    S.busy = true;
+    var btn = $('calSubmitBtn'); if (btn) btn.disabled = true;
+    uploadPicked().then(function (files) {
+      return api({
+        action: 'create', reason: cut(reason.trim(), 500), need: cut(need.trim(), 1000),
+        from: cut(from.trim(), 40) || '未登记', cid: cid(), files: files
+      });
+    }).then(function (j) {
+      $('calReason').value = ''; $('calNeed').value = '';
+      S.picked = []; renderPicked();
+      toast('行事历已提交，当前状态：待受理');
+      return refresh(true);
+    }).catch(function (e) { toast('提交失败：' + e.message); })
+      .then(function () { S.busy = false; if (btn) btn.disabled = false; });
+  }
+
+  /* ---------------- 状态与列表 ---------------- */
+  function statusTag(it) {
+    var s = it.status;
+    if (s === 'approved') return '<span class="tag s4">通过</span>';
+    if (s === 'rejected') return '<span class="tag rj">已驳回</span>';
+    return '<span class="tag s0">待受理</span>';
+  }
+  function fileLinks(it) {
+    var fs = it.files || [];
+    if (!fs.length) return '<span class="hint">无附件</span>';
+    return fs.map(function (f) {
+      return '<a class="cal-file" href="javascript:void(0)" data-cal="preview" data-key="' +
+        esc(f.key) + '" data-name="' + esc(f.name) + '" data-mime="' + esc(f.mime) + '">' +
+        (isImage(f.mime, f.name) ? '🖼 ' : '📎 ') + esc(cut(f.name, 22)) + '</a>';
+    }).join('');
+  }
+  function mine(it) { return it.cid && it.cid === S.cid; }
+  function filtered() {
+    if (S.filter === 'pending') return S.items.filter(function (x) { return x.status === 'pending'; });
+    if (S.filter === 'approved') return S.items.filter(function (x) { return x.status === 'approved'; });
+    if (S.filter === 'rejected') return S.items.filter(function (x) { return x.status === 'rejected'; });
+    return S.items;
+  }
+  function render() {
+    var list = S.items.slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    /* 提交页：显示全部提交，便于查看进度；自己的行标出「我提交的」 */
+    var mt = $('calMyList');
+    if (mt) {
+      mt.innerHTML = list.map(function (it) {
+        return '<tr>' +
+          '<td><input type="checkbox" class="calchk" data-cal="sel" data-id="' + esc(it.id) + '"' +
+          (S.sel[it.id] ? ' checked' : '') + '></td>' +
+          '<td><b>' + esc(cut(it.reason, 40)) + '</b>' + (mine(it) ? ' <span class="cal-me">我提交的</span>' : '') +
+          '<div class="cal-note">' + esc(cut(it.need, 60)) + '</div></td>' +
+          '<td>' + esc(it.from || '—') + '</td>' +
+          '<td>' + statusTag(it) + '</td>' +
+          '<td>' + fileLinks(it) + '</td>' +
+          '<td>' + (it.rejectReason ? '<span class="cal-rj">' + esc(cut(it.rejectReason, 40)) + '</span>' : '—') + '</td>' +
+          '<td class="cal-time">' + fmt(it.createdAt) + '</td></tr>';
+      }).join('');
+      var me = $('calMyEmpty'); if (me) me.hidden = list.length > 0;
+      var mc = $('calMyCount'); if (mc) mc.textContent = list.length + ' 项';
+    }
+
+    var pend = list.filter(function (x) { return x.status === 'pending'; }).length;
+    var ok = list.filter(function (x) { return x.status === 'approved'; }).length;
+    var rj = list.filter(function (x) { return x.status === 'rejected'; }).length;
+    var st = $('calStats');
+    if (st) {
+      st.innerHTML = '<div class="stat"><div class="k">全部项目</div><div class="v c">' + list.length + '</div></div>' +
+        '<div class="stat"><div class="k">待受理</div><div class="v">' + pend + '</div></div>' +
+        '<div class="stat"><div class="k">已通过</div><div class="v">' + ok + '</div></div>' +
+        '<div class="stat"><div class="k">已驳回</div><div class="v">' + rj + '</div></div>';
+    }
+    var at = $('calAuditList');
+    if (at) {
+      var f = filtered();
+      at.innerHTML = f.map(function (it) {
+        var canDel = it.status === 'approved' || it.status === 'rejected';
+        return '<tr>' +
+          '<td><input type="checkbox" class="calchk" data-cal="sel" data-id="' + esc(it.id) + '"' +
+          (S.sel[it.id] ? ' checked' : '') + '></td>' +
+          '<td><b>' + esc(cut(it.reason, 36)) + '</b><div class="cal-note">需要：' + esc(cut(it.need, 60)) + '</div></td>' +
+          '<td>' + esc(it.from || '—') + '</td>' +
+          '<td>' + statusTag(it) + '</td>' +
+          '<td>' + fileLinks(it) + '</td>' +
+          '<td>' + (it.rejectReason ? '<span class="cal-rj">' + esc(cut(it.rejectReason, 50)) + '</span>' : '—') + '</td>' +
+          '<td class="cal-time">' + fmt(it.createdAt) + '</td>' +
+          '<td class="cal-ops">' +
+          (it.status === 'pending'
+            ? '<button class="btn primary sm" type="button" data-cal="approve" data-id="' + esc(it.id) + '">通过</button>' +
+              '<button class="btn ghost sm" type="button" data-cal="reject" data-id="' + esc(it.id) + '">驳回</button>'
+            : '<span class="hint">已处理</span>') +
+          (canDel ? '<button class="btn ghost sm danger" type="button" data-cal="del" data-id="' + esc(it.id) + '">删除</button>' : '') +
+          '</td></tr>';
+      }).join('');
+      var ae = $('calAuditEmpty'); if (ae) ae.hidden = f.length > 0;
+      var ac = $('calAuditCount'); if (ac) ac.textContent = f.length + ' 项';
+    }
+    syncSelAll();
+  }
+  function syncSelAll() {
+    ['calSubmitSelAll', 'calAuditSelAll'].forEach(function (id) {
+      var box = $(id); if (!box) return;
+      var list = id === 'calAuditSelAll' ? filtered() : S.items;
+      box.checked = list.length > 0 && list.every(function (x) { return !!S.sel[x.id]; });
+    });
+  }
+  function selectedIds() {
+    return Object.keys(S.sel).filter(function (k) { return S.sel[k] && S.items.some(function (x) { return x.id === k; }); });
+  }
+
+  /* ---------------- 审核操作 ---------------- */
+  function unlock() {
+    var key = ($('calKey') || {}).value || '';
+    if (!key.trim()) { toast('请输入行事历审核密钥'); return; }
+    api({ action: 'verify', key: key }).then(function () {
+      S.unlocked = true; S.key = key;
+      var l = $('calLock'), b = $('calBody');
+      if (l) l.hidden = true; if (b) b.hidden = false;
+      $('calKey').value = '';
+      toast('行事历审核端已解锁');
+      return refresh(true);
+    }).catch(function (e) { toast('密钥校验未通过：' + e.message); });
+  }
+  function logout() {
+    S.unlocked = false; S.key = '';
+    var l = $('calLock'), b = $('calBody');
+    if (l) l.hidden = false; if (b) b.hidden = true;
+    toast('已退出行事历审核端');
+  }
+  function needKey() {
+    if (!S.unlocked) { toast('请先解锁行事历审核端'); return false; }
+    return true;
+  }
+  function decide(id, decision, reason) {
+    if (!needKey() || S.busy) return;
+    S.busy = true;
+    api({ action: 'decide', key: S.key, id: id, decision: decision, reason: reason || '' })
+      .then(function () {
+        toast(decision === 'approve' ? '已通过' : '已驳回并附上理由');
+        $('calRejectBox').hidden = true; S.rejectId = '';
+        return refresh(true);
+      }).catch(function (e) { toast('操作失败：' + e.message); })
+      .then(function () { S.busy = false; });
+  }
+  function openReject(id) {
+    if (!needKey()) return;
+    S.rejectId = id;
+    var box = $('calRejectBox');
+    if (box) { box.hidden = false; var t = $('calRejectReason'); if (t) { t.value = ''; t.focus(); } }
+  }
+  function confirmReject() {
+    if (!S.rejectId) return;
+    var r = (($('calRejectReason') || {}).value || '').trim();
+    if (!r) { toast('驳回必须填写理由'); return; }
+    decide(S.rejectId, 'reject', r);
+  }
+  function remove(ids) {
+    if (!needKey() || !ids.length) { if (!ids.length) toast('请先勾选要删除的项目'); return; }
+    var bad = ids.filter(function (id) {
+      var it = S.items.filter(function (x) { return x.id === id; })[0];
+      return !it || it.status === 'pending';
+    });
+    if (bad.length) { toast('只能删除「通过」或「已驳回」的项目，待受理项目不可删除'); return; }
+    if (!window.confirm('确认删除选中的 ' + ids.length + ' 项行事历项目？此操作不可撤销。')) return;
+    S.busy = true;
+    api({ action: 'remove', key: S.key, ids: ids }).then(function (j) {
+      ids.forEach(function (id) { delete S.sel[id]; });
+      toast('已删除 ' + (j.removed || ids.length) + ' 项');
+      return refresh(true);
+    }).catch(function (e) { toast('删除失败：' + e.message); })
+      .then(function () { S.busy = false; });
+  }
+
+  /* ---------------- 多选导出 / 预览 ---------------- */
+  function exportItems(ids) {
+    if (!ids.length) { toast('请先勾选要导出的项目'); return; }
+    if (!Z.buildZip) { toast('导出组件未就绪，请刷新页面'); return; }
+    toast('正在打包 ' + ids.length + ' 项行事历…');
+    var chosen = S.items.filter(function (x) { return ids.indexOf(x.id) >= 0; });
+    var entries = [], lines = [];
+    entries.push({ name: '行事历导出/', buffer: new Uint8Array(0) });
+    lines.push('宸阳书院PRTS · 行事历项目导出');
+    lines.push('导出时间：' + fmt(Date.now()) + '    共 ' + chosen.length + ' 项');
+    lines.push('说明：本导出与报销数据完全独立，互不影响。');
+    lines.push('');
+
+    var jobs = chosen.map(function (it, idx) {
+      var folder = '行事历导出/' + pad(idx + 1) + '_' + safeName(it.reason) + '_' + safeName(it.id) + '/';
+      var info = [
+        '事由：' + (it.reason || ''),
+        '需要：' + (it.need || ''),
+        '提交人：' + (it.from || ''),
+        '状态：' + (it.status === 'approved' ? '通过' : it.status === 'rejected' ? '已驳回' : '待受理'),
+        '驳回理由：' + (it.rejectReason || '—'),
+        '提交时间：' + fmt(it.createdAt),
+        '处理时间：' + (it.decidedAt ? fmt(it.decidedAt) : '—'),
+        '附件：' + ((it.files || []).length) + ' 份',
+        '', '附件清单：'
+      ];
+      var fs = it.files || [];
+      fs.forEach(function (f, i) { info.push('  ' + (i + 1) + '. ' + f.name + '（' + f.size + ' 字节）'); });
+      entries.push({ name: folder, buffer: new Uint8Array(0) });
+      entries.push({ name: folder + '项目信息.txt', buffer: Z.textBuffer(info.join('\r\n')) });
+      if (fs.length) {
+        entries.push({ name: folder + '附件/', buffer: new Uint8Array(0) });
+      }
+      lines.push(pad(idx + 1) + '. [' + (it.status === 'approved' ? '通过' : it.status === 'rejected' ? '已驳回' : '待受理') + '] ' +
+        it.reason + ' / ' + it.from + ' / 附件 ' + fs.length + ' 份');
+
+      return Promise.all(fs.map(function (f, i) {
+        return fetch('./api/calendar/file?key=' + encodeURIComponent(f.key), { cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error('附件读取失败'); return r.arrayBuffer(); })
+          .then(function (b) {
+            entries.push({
+              name: folder + '附件/' + pad(i + 1) + '_' + safeName(f.name),
+              buffer: new Uint8Array(b)
+            });
+          }).catch(function () {
+            entries.push({ name: folder + '附件/' + pad(i + 1) + '_缺失.txt', buffer: Z.textBuffer('附件未能取回：' + f.name) });
+          });
+      }));
+    });
+
+    Promise.all(jobs).then(function () {
+      entries.push({ name: '行事历导出/导出清单.txt', buffer: Z.textBuffer(lines.join('\r\n')) });
+      var zip = Z.buildZip(entries);
+      var d = new Date(), name = '行事历项目_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+        '_' + chosen.length + '项.zip';
+      if (window.CyAppDownload) window.CyAppDownload(zip, name, 'application/zip');
+      else fallback(zip, name);
+      toast('已打包 ' + chosen.length + ' 项，含全部附件');
+    }).catch(function (e) { toast('导出失败：' + e.message); });
+  }
+  function fallback(bytes, name) {
+    var url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+    var a = document.createElement('a'); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+  }
+  function preview(key, name, mime) {
+    fetch('./api/calendar/file?key=' + encodeURIComponent(key) + '&mime=' + encodeURIComponent(mime || ''), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('文件不存在'); return r.blob(); })
+      .then(function (b) {
+        var url = URL.createObjectURL(new Blob([b], { type: mime || 'application/octet-stream' }));
+        if (isImage(mime, name)) { window.open(url, '_blank', 'noopener'); }
+        else {
+          var a = document.createElement('a'); a.href = url; a.download = name || '附件';
+          document.body.appendChild(a); a.click(); a.remove();
+        }
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      }).catch(function (e) { toast('预览失败：' + e.message); });
+  }
+
+  /* ---------------- 事件 ---------------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-cal]'); if (!t) return;
+    var a = t.dataset.cal, id = t.dataset.id;
+    if (a === 'submit') { e.preventDefault(); submit(); }
+    else if (a === 'unpick') { S.picked.splice(Number(t.dataset.i), 1); renderPicked(); }
+    else if (a === 'refresh') { refresh(); toast('已刷新'); }
+    else if (a === 'unlock') unlock();
+    else if (a === 'logout') logout();
+    else if (a === 'approve') decide(id, 'approve');
+    else if (a === 'reject') openReject(id);
+    else if (a === 'rejectConfirm') confirmReject();
+    else if (a === 'rejectCancel') { var b = $('calRejectBox'); if (b) b.hidden = true; S.rejectId = ''; }
+    else if (a === 'del') remove([id]);
+    else if (a === 'delSel') remove(selectedIds());
+    else if (a === 'exportSel') exportItems(selectedIds());
+    else if (a === 'preview') { e.preventDefault(); preview(t.dataset.key, t.dataset.name, t.dataset.mime); }
+    else if (a === 'toggleSecret') {
+      var inp = $('calKey'); if (!inp) return;
+      var masked = inp.classList.toggle('secret');
+      t.textContent = masked ? '显示' : '隐藏';
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.id === 'calFiles' && t.files && t.files.length) { onPick(t.files); t.value = ''; }
+    else if (t.id === 'calFilter') { S.filter = t.value; render(); }
+    else if (t.classList.contains('calchk')) { S.sel[t.dataset.id] = t.checked; syncSelAll(); }
+    else if (t.id === 'calSubmitSelAll' || t.id === 'calAuditSelAll') {
+      var list = t.id === 'calAuditSelAll' ? filtered() : S.items;
+      list.forEach(function (x) { S.sel[x.id] = t.checked; });
+      render();
+    }
+  });
+
+  window.CyCalendar = {
+    setActive: function (tab) {
+      S.tab = tab;
+      if (tab === 'calsubmit' || tab === 'calaudit') { refresh(true); startPoll(); }
+      else stopPoll();
+    },
+    count: function () { return S.items.length; },
+    refresh: refresh
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { renderPicked(); refresh(true); });
+  } else { renderPicked(); refresh(true); }
+})();
