@@ -3,14 +3,17 @@
  * /api/ 共享数据接口完全不拦截（必须实时、绝不缓存）；file:// 协议下不会注册本脚本。
  * 日程表数据存于 localStorage，本脚本不读取、不缓存、不转发任何日程内容。
  */
-var CACHE = 'cy-web-v9';
+var CACHE = 'cy-web-v10';
 var CORE = [
-  './', './index.html', './app.js', './zip.js', './visual.js', './schedule.js',
+  './', './index.html', './app.js', './zip.js', './visual.js', './schedule.js', './world.js',
   './manifest.webmanifest', './icon.svg', './多端使用方案.html'
 ];
 var ART = [
   './art/ak-01.jpg', './art/ak-02.jpg', './art/ak-03.jpg', './art/ak-04.webp',
-  './art/ak-05.jpg', './art/ak-06.webp', './art/ak-07.webp', './art/ak-08.jpg'
+  './art/ak-09.jpg', './art/ak-10.jpg', './art/ak-11.jpg', './art/ak-12.jpg',
+  './art/ak-13.jpg', './art/ak-14.jpg', './art/ak-15.jpg', './art/ak-16.jpg',
+  './art/ak-17.jpg', './art/ak-18.jpg', './art/ak-19.jpg', './art/ak-20.jpg',
+  './art/ak-21.jpg', './art/ak-22.jpg'
 ];
 
 self.addEventListener('install', function (e) {

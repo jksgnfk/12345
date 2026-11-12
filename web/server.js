@@ -21,16 +21,20 @@ var DATA_DIR = path.join(ROOT, 'data');
 var STATE_FILE = path.join(DATA_DIR, 'state.json');
 var FILES_DIR = path.join(DATA_DIR, 'files');   // 材料文件本体（跨设备按需取回）
 var PORT = Number(process.env.PORT) || 3000;
-var MAX_BODY = 20 * 1024 * 1024;
-var MAX_FILE = 8 * 1024 * 1024;                 // 单份材料原始字节上限
+var MAX_BODY = 48 * 1024 * 1024;                // 请求体上限（世界公屏视频以 base64 传输）
+var MAX_FILE = 32 * 1024 * 1024;                // 单份原始字节上限
 var TOMB_TTL = 120 * 24 * 3600 * 1000;
 var KEY_RE = /^[A-Za-z0-9_-]{1,80}$/;
+/* /api/file 允许回传的展示型媒体类型；其余一律按二进制下载，避免内联脚本风险 */
+var ALLOW_MIME = /^(image\/(png|jpeg|jpg|gif|webp|bmp|avif)|video\/(mp4|webm|ogg|quicktime|x-matroska)|audio\/(mpeg|mp4|ogg|wav)|application\/(pdf|octet-stream|zip))$/i;
 
-/* 客服反馈与项目组会议：独立的两个数据文件，不改动 state.json 的同步语义。
+/* 客服反馈与项目组会议：独立的数据文件，不改动 state.json 的同步语义。
  * 服务端只保存客服密钥的 SHA-256 摘要，明文不落任何网页文件。 */
 var crypto = require('crypto');
 var FEEDBACK_FILE = path.join(DATA_DIR, 'feedbacks.json');
 var ROOMS_FILE = path.join(DATA_DIR, 'rooms.json');
+var WORLD_FILE = path.join(DATA_DIR, 'world.json');   // 世界公屏：全局唯一公共频道
+var WORLD_MSG_MAX = 300;                              // 公屏保留的最新消息数
 var SERVICE_HASH = '1de3c76bbeaa58c760fd07f1e9e48d4ca3d8e05a769a5b8984e591010a51e22d';
 var PERMANENT_ROOM = '0000';
 var ROOM_TTL = 6 * 3600 * 1000;      // 6 小时无活动自动释放号码
@@ -55,10 +59,14 @@ var MIME = {
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
   '.webp': 'image/webp',
+  '.avif': 'image/avif',
   '.bmp': 'image/bmp',
   '.ico': 'image/x-icon',
   '.zip': 'application/zip',
   '.pdf': 'application/pdf',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mp3': 'audio/mpeg',
   '.txt': 'text/plain; charset=utf-8',
   '.csv': 'text/csv; charset=utf-8'
 };
@@ -152,7 +160,7 @@ function readBody(req, cb) {
     if (size > MAX_BODY) tooBig = true; else chunks.push(c);
   });
   req.on('end', function () {
-    if (tooBig) return cb(new Error('请求体过大（上限 20 MB）'));
+    if (tooBig) return cb(new Error('请求体过大（上限 ' + Math.round(MAX_BODY / 1024 / 1024) + ' MB）'));
     try { cb(null, JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
     catch (e) { cb(new Error('JSON 解析失败')); }
   });
@@ -326,6 +334,60 @@ function handleRoom(body, res) {
   return json(res, 400, { ok: false, msg: '未知操作' });
 }
 
+/* ---------- 世界公屏：所有人可见的公共频道 ----------
+ * 独立 world.json，与报销数据、会议室数据完全隔离。
+ * 文件本体仍存 data/files/，消息里只保存 key / name / size / mime。 */
+var WORLD_TYPES = { text: 1, image: 1, video: 1, file: 1, sticker: 1 };
+function worldData() {
+  var j = readJson(WORLD_FILE, { seq: 0, messages: [] });
+  return {
+    seq: num(j && j.seq),
+    messages: (j && Array.isArray(j.messages)) ? j.messages : []
+  };
+}
+function handleWorld(body, res) {
+  var action = String((body && body.action) || '');
+  var d = worldData();
+  if (action === 'pull') {
+    var since = num(body && body.since);
+    return json(res, 200, {
+      ok: true, seq: d.seq, total: d.messages.length,
+      messages: d.messages.filter(function (m) { return num(m && m.seq) > since; })
+    });
+  }
+  if (action === 'send') {
+    var type = String((body && body.type) || 'text');
+    if (!WORLD_TYPES[type]) return json(res, 400, { ok: false, msg: '不支持的消息类型' });
+    var m = {
+      seq: d.seq + 1, at: Date.now(),
+      from: String((body && body.from) || '游客').slice(0, 40),
+      cid: String((body && body.cid) || '').slice(0, 40),
+      type: type
+    };
+    var f = (body && body.file) || {};
+    var hasFile = !!f.key;
+    if (type === 'text' || (type === 'sticker' && !hasFile)) {
+      m.text = String((body && body.text) || '').slice(0, 2000);
+      if (!m.text.trim()) return json(res, 400, { ok: false, msg: '消息不能为空' });
+    } else {
+      var key = String(f.key || '');
+      if (!KEY_RE.test(key)) return json(res, 400, { ok: false, msg: '非法文件 key' });
+      var mime = String(f.mime || 'application/octet-stream').slice(0, 80);
+      m.file = {
+        key: key, name: String(f.name || '文件').slice(0, 120),
+        size: num(f.size), mime: ALLOW_MIME.test(mime) ? mime : 'application/octet-stream'
+      };
+      if (body && body.text) m.text = String(body.text).slice(0, 2000);
+    }
+    d.seq = m.seq;
+    d.messages = d.messages.concat([m]).slice(-WORLD_MSG_MAX);
+    try { writeJson(WORLD_FILE, d); }
+    catch (e) { return json(res, 500, { ok: false, msg: '消息写入失败' }); }
+    return json(res, 200, { ok: true, message: m });
+  }
+  return json(res, 400, { ok: false, msg: '未知操作' });
+}
+
 function serveStatic(pathname, res) {
   var rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   var norm = rel.replace(/\\/g, '/');
@@ -355,20 +417,39 @@ var server = http.createServer(function (req, res) {
     if (pathname === '/api/ping') {
       return json(res, 200, { ok: true, mode: 'shared', rev: readState().rev, time: Date.now() });
     }
-    /* 材料文件本体：按 key 存取原始二进制。文件名固定 <key>.bin，
-     * 真实 MIME / 扩展名由前端按文件头判断，避免依赖上传方声明。 */
+    /* 材料 / 公屏文件本体：按 key 存取原始二进制。文件名固定 <key>.bin。
+     * 展示型媒体可附带白名单内的 mime；支持 Range 以便公屏视频拖动进度。 */
     if (pathname === '/api/file' && req.method === 'GET') {
-      var fkey = '';
-      try { fkey = (urlLib.parse(req.url, true).query.key || ''); } catch (e) { fkey = ''; }
+      var q = {};
+      try { q = urlLib.parse(req.url, true).query || {}; } catch (e) { q = {}; }
+      var fkey = String(q.key || '');
       if (!KEY_RE.test(fkey)) return json(res, 400, { ok: false, msg: '非法文件 key' });
+      var want = String(q.mime || '');
+      var ct = ALLOW_MIME.test(want) ? want : 'application/octet-stream';
       return fs.readFile(path.join(FILES_DIR, fkey + '.bin'), function (err, buf) {
         if (err) return json(res, 404, { ok: false, msg: '文件不存在' });
-        res.writeHead(200, {
-          'Content-Type': 'application/octet-stream',
-          'Content-Length': buf.length,
+        var head = {
+          'Content-Type': ct,
           'Cache-Control': 'no-store',
+          'Accept-Ranges': 'bytes',
           'Access-Control-Allow-Origin': '*'
-        });
+        };
+        var rg = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range || ''));
+        if (rg) {
+          var st = Number(rg[1]), en = rg[2] ? Number(rg[2]) : buf.length - 1;
+          if (st >= buf.length) {
+            res.writeHead(416, { 'Content-Range': 'bytes */' + buf.length, 'Access-Control-Allow-Origin': '*' });
+            return res.end();
+          }
+          en = Math.min(en, buf.length - 1);
+          var part = buf.subarray(st, en + 1);
+          head['Content-Length'] = part.length;
+          head['Content-Range'] = 'bytes ' + st + '-' + en + '/' + buf.length;
+          res.writeHead(206, head);
+          return res.end(part);
+        }
+        head['Content-Length'] = buf.length;
+        res.writeHead(200, head);
         res.end(buf);
       });
     }
@@ -381,7 +462,7 @@ var server = http.createServer(function (req, res) {
         try { raw = Buffer.from(String(data || ''), 'base64'); }
         catch (e) { return json(res, 400, { ok: false, msg: '文件数据解码失败' }); }
         if (!raw.length || raw.length > MAX_FILE) {
-          return json(res, 400, { ok: false, msg: '文件为空或超过 8 MB 上限' });
+          return json(res, 400, { ok: false, msg: '文件为空或超过 ' + Math.round(MAX_FILE / 1024 / 1024) + ' MB 上限' });
         }
         try { fs.mkdirSync(FILES_DIR, { recursive: true }); }
         catch (e) { return json(res, 500, { ok: false, msg: '创建文件目录失败' }); }
@@ -407,6 +488,13 @@ var server = http.createServer(function (req, res) {
         if (err) return json(res, 400, { ok: false, msg: err.message });
         try { return handleRoom(body, res); }
         catch (e) { return json(res, 500, { ok: false, msg: '会议服务异常：' + e.message }); }
+      });
+    }
+    if (pathname === '/api/world' && req.method === 'POST') {
+      return readBody(req, function (err, body) {
+        if (err) return json(res, 400, { ok: false, msg: err.message });
+        try { return handleWorld(body, res); }
+        catch (e) { return json(res, 500, { ok: false, msg: '世界公屏服务异常：' + e.message }); }
       });
     }
     if (pathname === '/api/state' && req.method === 'GET') {

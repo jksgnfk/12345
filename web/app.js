@@ -26,14 +26,15 @@
     proof: '材料证明截图', claim: '领用清单', other: '其他（备用）'
   };
   function mk(key, required, multiple) { return { key: key, required: required, multiple: multiple }; }
+  /* 所有材料板块均允许一次选取多份文件（单笔总量仍受 MAX_FILES 约束） */
   var TYPE_MATERIALS = {
-    '活动': [mk('invoice', true, true), mk('plan', true, false), mk('pay', true, true), mk('purchase', true, true)],
+    '活动': [mk('invoice', true, true), mk('plan', true, true), mk('pay', true, true), mk('purchase', true, true)],
     '采购': [mk('invoice', true, true), mk('pay', true, true), mk('purchase', true, true)],
     '差旅': [mk('invoice', true, true), mk('pay', true, true), mk('proof', false, true)],
-    '培训': [mk('invoice', true, true), mk('plan', false, false), mk('pay', true, true)],
+    '培训': [mk('invoice', true, true), mk('plan', false, true), mk('pay', true, true)],
     '其他': [mk('invoice', true, true), mk('pay', false, true)]
   };
-  var CLOTHING_MAT = mk('claim', true, false);
+  var CLOTHING_MAT = mk('claim', true, true);
   var OTHER_MAT = mk('other', false, true);
   var PAY_METHODS = ['学生付款', '老师工资卡付款', '老师公务卡', '老师对公卡付款', '学校对公账户付款'];
   var TYPES = ['活动', '采购', '差旅', '培训', '其他'];
@@ -117,7 +118,7 @@
     return {
       mime: EXT_MIME[e] || 'application/octet-stream',
       ext: e || 'bin',
-      image: /^(png|jpg|gif|webp|bmp)$/.test(e)
+      image: /^(png|jpg|jpeg|gif|webp|bmp|avif)$/.test(e)
     };
   }
   function bytesToBase64(buf) {
@@ -1010,9 +1011,9 @@
     }).catch(function (e) { el.value = text; toast('发送失败：' + e.message); });
   }
   function roomSendFile(file) {
-    if (!file || !room.no || !online.enabled) return;
-    if (file.size > 8 * 1024 * 1024) { toast('单个文件不能超过 8 MB'); return; }
-    file.arrayBuffer().then(function (buf) {
+    if (!file || !room.no || !online.enabled) return Promise.resolve(false);
+    if (file.size > 8 * 1024 * 1024) { toast('已跳过超大文件：' + file.name + '（单个上限 8 MB）'); return Promise.resolve(false); }
+    return file.arrayBuffer().then(function (buf) {
       var key = 'rm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
       return fetch('./api/file', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1028,8 +1029,20 @@
       room.msgs.push(j.message);
       room.seq = Math.max(room.seq, Number(j.message.seq) || 0);
       room.msgs = room.msgs.slice(-ROOM_UI_MAX);
-      roomSave(); renderRoomMsgs(); toast('文件已发送到会议');
-    }).catch(function (e) { toast('文件发送失败：' + e.message); });
+      roomSave(); renderRoomMsgs();
+      return true;
+    }).catch(function (e) { toast('文件发送失败：' + file.name + ' · ' + e.message); return false; });
+  }
+  /* 一次选中多份文件，串行发送，避免并发写入冲突 */
+  function roomSendFiles(fileList) {
+    var arr = Array.from(fileList || []);
+    if (!arr.length) return;
+    if (!room.no || !online.enabled) { toast('请先加入房间并保持在线'); return; }
+    var chain = Promise.resolve(), ok = 0;
+    arr.forEach(function (f) {
+      chain = chain.then(function () { return roomSendFile(f).then(function (r) { if (r) ok++; }); });
+    });
+    chain.then(function () { if (ok) toast('已发送 ' + ok + ' 份文件到会议'); });
   }
   function roomDownload(key, name) {
     fetch('./api/file?key=' + encodeURIComponent(key), { cache: 'no-store' })
@@ -1110,6 +1123,7 @@
     renderAll();
     if (tab === 'schedule' && window.CySchedule) window.CySchedule.render();
     if (tab === 'room') { roomList(); roomStartPoll(); } else roomStopPoll();
+    if (window.CyWorld) window.CyWorld.setActive(tab === 'world');
     if (tab === 'service' && service.on) feedbackLoad().then(renderService).catch(function () { });
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
   }
@@ -1362,7 +1376,7 @@
         var arr = formFiles[key] || (formFiles[key] = []);
         arr.push({
           name: file.name, ext: ext, size: buf.byteLength,
-          type: /^(png|jpg|jpeg|gif|webp|bmp)$/i.test(ext) ? 'image' : 'file',
+          type: /^(png|jpg|jpeg|gif|webp|bmp|avif)$/i.test(ext) ? 'image' : 'file',
           key: fkey, path: '', fileID: '', _buf: new Uint8Array(buf)
         });
       });
@@ -1444,7 +1458,7 @@
         var ext = guessExt(file.name) || 'bin';
         cur.push({
           name: file.name, ext: ext, size: buf.byteLength,
-          type: /^(png|jpg|jpeg|gif|webp|bmp)$/i.test(ext) ? 'image' : 'file',
+          type: /^(png|jpg|jpeg|gif|webp|bmp|avif)$/i.test(ext) ? 'image' : 'file',
           key: fkey, path: '', fileID: '', _buf: new Uint8Array(buf)
         });
       }
@@ -1557,7 +1571,7 @@
         var ext = guessExt(file.name) || 'bin';
         r.materials.other.push({
           name: file.name, ext: ext, size: buf.byteLength,
-          type: /^(png|jpg|jpeg|gif|webp|bmp)$/i.test(ext) ? 'image' : 'file',
+          type: /^(png|jpg|jpeg|gif|webp|bmp|avif)$/i.test(ext) ? 'image' : 'file',
           key: key, path: '', fileID: ''
         });
       }
@@ -2172,7 +2186,7 @@
     else if (t.id === 'drawerAddFile') onDrawerFiles(t);
     else if (t.id === 'importJsonFile' && t.files && t.files[0]) { importJSON(t.files[0]); t.value = ''; }
     else if (t.id === 'importSnapFile' && t.files && t.files[0]) { importSnapshot(t.files[0]); t.value = ''; }
-    else if (t.id === 'roomFile' && t.files && t.files[0]) { roomSendFile(t.files[0]); t.value = ''; }
+    else if (t.id === 'roomFile' && t.files && t.files.length) { roomSendFiles(t.files); t.value = ''; }
   });
   /* ---------- 输入法（IME）友好 ----------
    * 中文拼音组合期间不触发筛选/重绘、不响应 Esc，避免候选词被打断或弹窗被误关。

@@ -369,6 +369,70 @@ textarea.fin{min-height:84px;resize:vertical}
 .art-cell-name{display:block;font-size:11.5px;padding:6px 8px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .art-cell.on .art-cell-name{color:var(--cyan-d)}
 @media(max-width:760px){.art-picker{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 空白壁纸：不加载任何图片，也不叠加网格与遮罩 */
+[data-wallpaper="blank"] .art-layer .art-img,
+[data-wallpaper="blank"] .art-layer .art-grid,
+[data-wallpaper="blank"] .art-layer .art-veil,
+[data-wallpaper="blank"] .hero-art{opacity:0}
+[data-wallpaper="blank"] .hero{background:var(--panel);color:var(--text)}
+[data-wallpaper="blank"] .hero::after{background:linear-gradient(90deg,var(--panel),transparent)}
+[data-wallpaper="blank"] .hero h2{color:var(--text)}
+[data-wallpaper="blank"] .hero p{color:var(--text2)}
+[data-wallpaper="blank"] .hero-kicker span,
+[data-wallpaper="blank"] .hero-meta,
+[data-wallpaper="blank"] .hero-corner small{color:var(--text3)}
+[data-wallpaper="blank"] .hero-art-tag{color:var(--text2);border-color:var(--line);background:var(--panel2)}
+.badge.warn{background:var(--red-l);color:var(--red);border-color:var(--red)}
+
+/* 空白格 / 自定义壁纸格 */
+.art-cell-blank .art-cell-img{background:var(--panel);position:relative}
+.art-cell-blank .art-cell-img::after{content:"空白";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:600 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;color:var(--text3)}
+.art-cell-custom .art-cell-no{background:rgba(232,185,59,.92);color:#15191e}
+.art-cell-del{position:absolute;right:5px;top:5px;z-index:2;width:20px;height:20px;border-radius:3px;
+  background:rgba(10,13,16,.82);color:#ff9a90;text-align:center;font:600 14px/19px Arial,sans-serif;cursor:pointer}
+.art-cell-del:hover{background:var(--red);color:#fff}
+
+/* 世界公屏 · 群聊式消息 */
+.world-msgs{height:min(52vh,460px);overflow-y:auto;padding:16px 18px;background:var(--panel2);
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.wm-empty{text-align:center;color:var(--text3);font-size:13px;padding:40px 0}
+.wm-row{display:flex;gap:9px;margin-bottom:14px;align-items:flex-start}
+.wm-row.me{flex-direction:row-reverse}
+.wm-avatar{flex:0 0 32px;width:32px;height:32px;border-radius:6px;color:#fff;display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:14px;user-select:none}
+.wm-body{max-width:min(72%,560px);min-width:0}
+.wm-meta{display:flex;gap:8px;align-items:baseline;margin-bottom:4px;font-size:11px;color:var(--text3)}
+.wm-meta span{font-weight:600;color:var(--text2)}
+.wm-row.me .wm-meta{flex-direction:row-reverse}
+.wm-bubble{background:var(--panel);border:1px solid var(--line);border-radius:4px 10px 10px 10px;padding:9px 12px;
+  box-shadow:var(--shadow);word-break:break-word}
+.wm-row.me .wm-bubble{background:var(--cyan-l);border-color:var(--cyan);border-radius:10px 4px 10px 10px}
+.wm-text{font-size:13.5px;line-height:1.65;white-space:pre-wrap;color:var(--text)}
+.wm-emoji-big{font-size:36px;line-height:1.3}
+.wm-img,.wm-sticker{display:block;max-width:100%;border-radius:5px;cursor:zoom-in}
+.wm-img{max-height:280px;object-fit:contain}
+.wm-sticker{max-width:150px;max-height:150px;object-fit:contain}
+.wm-video{display:block;max-width:100%;max-height:300px;border-radius:5px;background:#0d1116}
+.wm-file{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--text);min-width:190px}
+.wm-file b{font-size:20px}
+.wm-file span{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wm-file small{display:block;font-weight:400;font-size:11px;color:var(--text3);margin-top:2px}
+.world-compose{padding:12px 14px 14px}
+.world-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.world-tools .btn{font-size:12px}
+.wm-emoji-btn{width:32px;height:32px;border:1px solid var(--line);background:var(--panel);border-radius:4px;
+  font-size:17px;cursor:pointer;line-height:1}
+.wm-emoji-btn:hover{border-color:var(--cyan);background:var(--cyan-l)}
+.world-emoji{display:grid;grid-template-columns:repeat(auto-fill,minmax(32px,1fr));gap:5px;padding:10px;
+  border:1px solid var(--line);border-radius:6px;background:var(--panel);margin-bottom:9px}
+.world-emoji[hidden]{display:none}
+.world-input-row{display:flex;gap:9px;align-items:flex-end}
+.world-input-row textarea{flex:1;min-height:66px;resize:vertical;padding:9px 11px;border:1px solid var(--line);border-radius:6px;
+  background:var(--panel);color:var(--text);font:inherit;font-size:13.5px;line-height:1.6}
+.world-input-row textarea:focus{outline:none;border-color:var(--cyan)}
+@media(max-width:760px){.world-msgs{height:46vh;padding:12px}.wm-body{max-width:78%}.world-tools .btn{padding:5px 8px}}
 .art-lightbox{position:fixed;inset:0;z-index:60;background:rgba(6,9,12,.9);display:flex;align-items:center;justify-content:center;padding:24px}
 .art-lb-inner{max-width:min(900px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px}
 .art-lb-inner img{max-width:100%;max-height:76vh;object-fit:contain;border:1px solid var(--line);border-radius:4px}
@@ -493,6 +557,7 @@ textarea.fin{min-height:84px;resize:vertical}
     <button class="tab" data-act="tab" data-tab="audit">审核</button>
     <button class="tab" data-act="tab" data-tab="announce">公告<span class="redot" id="annDot" hidden></span></button>
     <button class="tab" data-act="tab" data-tab="room">项目组</button>
+    <button class="tab" data-act="tab" data-tab="world">世界公屏</button>
     <button class="tab" data-act="tab" data-tab="service">客服反馈</button>
     <button class="tab" data-act="tab" data-tab="data">设置</button>
   </nav>
@@ -772,10 +837,40 @@ textarea.fin{min-height:84px;resize:vertical}
         <div class="room-compose">
           <input class="inp" id="roomText" maxlength="2000" placeholder="输入消息，回车即可发送">
           <button class="btn primary" data-act="roomSend">发送</button>
-          <label class="btn ghost file-btn">发送文件<input type="file" id="roomFile" hidden></label>
+          <label class="btn ghost file-btn">发送文件<input type="file" id="roomFile" multiple hidden></label>
         </div>
       </section>
     </div>
+  </section>
+
+  <!-- 世界公屏 -->
+  <section class="page" id="page-world" hidden>
+    <section class="panel">
+      <div class="toolbar">
+        <div>
+          <h2 style="font-size:16px;margin:0">世界公屏 <span class="t-sub">/ WORLD CHANNEL</span></h2>
+          <div class="t-sub">所有打开本链接的人都能看见这里的消息 · 公开频道请勿发送敏感信息</div>
+        </div>
+        <div class="spacer"></div>
+        <span class="badge" id="worldOnline">连接中…</span>
+        <span class="t-sub" id="worldCount">0 条消息</span>
+      </div>
+      <div class="world-msgs" id="worldMsgs"></div>
+      <div class="world-compose">
+        <div class="world-tools">
+          <button class="btn ghost sm" type="button" data-world="emoji">😀 表情</button>
+          <label class="btn ghost sm file-btn">🖼 图片<input type="file" id="worldImage" multiple hidden accept="image/*,.avif"></label>
+          <label class="btn ghost sm file-btn">🎭 表情包<input type="file" id="worldSticker" multiple hidden accept="image/*,.avif"></label>
+          <label class="btn ghost sm file-btn">🎞 视频<input type="file" id="worldVideo" multiple hidden accept="video/*"></label>
+          <label class="btn ghost sm file-btn">📎 文件<input type="file" id="worldFile" multiple hidden></label>
+        </div>
+        <div class="world-emoji" id="worldEmoji" hidden></div>
+        <div class="world-input-row">
+          <textarea id="worldText" maxlength="2000" placeholder="说点什么… Enter 发送，Shift + Enter 换行；图片 / 视频 / 文件可一次选多份"></textarea>
+          <button class="btn primary" type="button" data-world="send">发送</button>
+        </div>
+      </div>
+    </section>
   </section>
 
   <!-- 客服反馈 -->
@@ -855,12 +950,14 @@ textarea.fin{min-height:84px;resize:vertical}
       </section>
       <section class="dcard" style="grid-column:1/-1">
         <h3>界面外观 · OPERATOR ARCHIVE</h3>
-        <p>从 8 张美术素材中选择工作台背景。素材是网页自带的静态装饰文件，选择偏好只保存在本机；点击缩略图即可切换。</p>
+        <p>默认为「空白背景」，不加载任何图片。可从 22 张内置素材或自行导入的本地图片中选择工作台背景，点击缩略图即可切换；导入支持一次选多张。<b>自定义壁纸与选择偏好只保存在本机浏览器，不上传、不参与多端同步、也不进入任何导出。</b></p>
         <div class="art-picker" id="artPicker"></div>
         <div class="row" style="margin-top:12px">
+          <label class="btn primary sm file-btn">导入本地壁纸<input type="file" id="customArtFile" multiple hidden accept="image/*,.avif"></label>
           <button class="btn ghost sm" data-visual="preview">查看当前大图</button>
-          <button class="btn ghost sm" data-visual="reset">恢复默认背景</button>
+          <button class="btn ghost sm" data-visual="reset">恢复默认（空白）</button>
         </div>
+        <p class="hint" id="artCurrent">当前：空白背景（默认 · 不加载任何图片）</p>
       </section>
     </div>
     <details class="advanced">
@@ -899,7 +996,7 @@ textarea.fin{min-height:84px;resize:vertical}
   </section>
 
   <footer class="ft">
-    RHODES ISLAND OPERATIONS TERMINAL · 报销 / 审核 / 项目协同 / 本地日程 · <a href="./多端使用方案.html" target="_blank" rel="noopener">多端使用说明</a><br>
+    RHODES ISLAND OPERATIONS TERMINAL · 报销 / 审核 / 项目协同 / 世界公屏 / 本地日程 · <a href="./多端使用方案.html" target="_blank" rel="noopener">多端使用说明</a><br>
     单据、公告与材料在在线链接下自动多端同步；日程表数据任何情况下都只保存在本机，不参与同步。
   </footer>
 </div>
@@ -942,6 +1039,7 @@ textarea.fin{min-height:84px;resize:vertical}
 <script src="./zip.js"></script>
 <script src="./visual.js"></script>
 <script src="./schedule.js"></script>
+<script src="./world.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
