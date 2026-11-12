@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新用户使用说明书 · 宸阳书院报销系统</title>
+<style>
+  :root{
+    --bg:#f6f7f8; --panel:#ffffff; --line:#dfe3e7; --text:#1b2026; --text2:#59636e;
+    --accent:#c8901a; --accent-l:#fff5dd; --red:#c0392b; --green:#1f8a5b; --code:#f0f2f4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.85 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;}
+  .wrap{max-width:920px;margin:0 auto;padding:28px 22px 70px}
+  .hdr{border-left:6px solid var(--accent);padding:6px 0 6px 18px;margin-bottom:22px}
+  .hdr .k{font:700 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;color:var(--accent)}
+  .hdr h1{margin:4px 0 4px;font-size:27px;letter-spacing:1px}
+  .hdr p{margin:0;color:var(--text2);font-size:13px}
+  .toc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 26px;padding:0;list-style:none}
+  .toc a{display:inline-block;padding:5px 12px;border:1px solid var(--line);border-radius:4px;
+    background:var(--panel);color:var(--text2);text-decoration:none;font-size:13px}
+  .toc a:hover{border-color:var(--accent);color:var(--accent)}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    padding:20px 22px;margin-bottom:18px}
+  section>h2{margin:0 0 12px;font-size:19px;display:flex;align-items:center;gap:10px}
+  section>h2 .n{display:inline-block;min-width:28px;text-align:center;padding:1px 6px;
+    background:var(--text);color:#fff;border-radius:3px;
+    font:700 12px ui-monospace,Menlo,Consolas,monospace}
+  h3{font-size:15px;margin:18px 0 6px;color:var(--text)}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:24px}
+  li{margin:5px 0}
+  b,strong{color:var(--text)}
+  code{background:var(--code);padding:1px 6px;border-radius:3px;
+    font:13px ui-monospace,Menlo,Consolas,monospace}
+  .note{border-left:4px solid var(--accent);background:var(--accent-l);padding:12px 16px;
+    border-radius:0 6px 6px 0;margin:14px 0;font-size:14px}
+  .danger{border-left:4px solid var(--red);background:#fdf0ee;padding:14px 16px;
+    border-radius:0 6px 6px 0;margin:14px 0}
+  .danger b{color:var(--red)}
+  .ok{border-left:4px solid var(--green);background:#eaf7f0;padding:12px 16px;
+    border-radius:0 6px 6px 0;margin:14px 0}
+  .privacy{background:#1b2026;color:#f4f6f8;border-radius:8px;padding:22px 24px;margin-bottom:18px;
+    border-top:5px solid var(--accent)}
+  .privacy .tag{display:inline-block;background:var(--accent);color:#1b2026;font:700 10px ui-monospace,Menlo,Consolas,monospace;
+    letter-spacing:2px;padding:3px 9px;margin-bottom:10px}
+  .privacy h2{margin:0 0 8px;font-size:20px;color:#fff}
+  .privacy p{color:#cfd6dd;margin:6px 0}
+  .privacy b{color:#ffd66b}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#f2f4f6;font-weight:700}
+  .step{display:flex;gap:12px;align-items:flex-start;margin:10px 0}
+  .step .i{flex:none;width:26px;height:26px;border-radius:50%;background:var(--text);color:#fff;
+    display:flex;align-items:center;justify-content:center;font:700 13px ui-monospace,Menlo,Consolas,monospace}
+  .step .t{flex:1}
+  .q{margin-bottom:14px}
+  .q .qq{font-weight:700;color:var(--accent)}
+  .q .aa{color:var(--text2)}
+  .ft{text-align:center;color:var(--text2);font-size:12px;margin-top:26px;line-height:2}
+  .kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 6px;background:#fff}
+  @media(max-width:640px){
+    .wrap{padding:16px 12px 50px}.hdr h1{font-size:22px}section{padding:16px}
+    table{font-size:13px}th,td{padding:7px}
+  }
+  @media print{
+    body{background:#fff;font-size:12px}.wrap{max-width:none;padding:0}
+    section,.privacy{break-inside:avoid;box-shadow:none;border:1px solid #ccc}
+    .toc{display:none}.ft{margin-top:12px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hdr">
+    <div class="k">USER MANUAL // RHODES ISLAND OPERATIONS TERMINAL</div>
+    <h1>新用户使用说明书</h1>
+    <p>宸阳书院报销系统 · 网页版工作台　｜　约 3 分钟读完，照着做就能上手</p>
+  </div>
+
+  <ul class="toc">
+    <li><a href="#s1">① 先看这里</a></li>
+    <li><a href="#s2">② 第一次打开</a></li>
+    <li><a href="#s3">③ 提交报销</a></li>
+    <li><a href="#s4">④ 进度 / 审核 / 公告</a></li>
+    <li><a href="#s5">⑤ 项目组 / 世界公屏</a></li>
+    <li><a href="#s6">⑥ 日程 · 待办（纯本机）</a></li>
+    <li><a href="#s7">⑦ 设置与导出</a></li>
+    <li><a href="#s8">⑧ 数据存在哪</a></li>
+    <li><a href="#s9">⑨ 常见问题</a></li>
+  </ul>
+
+  <div class="privacy" id="s1">
+    <span class="tag">PRIVACY FIRST // 先看这一条</span>
+    <h2>⛨ 系统分成「在线共享」和「纯本机」两部分</h2>
+    <p><b>在线共享部分</b>（报销单据、公告、项目组、世界公屏、客服反馈）：打开同一个链接的人能看到同一份内容，方便多人协作，数据保存在服务器上。</p>
+    <p><b>纯本机部分</b>（日程 · 待办表、自定义壁纸）：<b>所有数据只保存在你当前这台设备的浏览器里，不上传服务器、不写入任何数据库、不参与多端同步、不向任何第三方转移</b>。它完全离线运行，已按要求排除天气联网服务与占卜算卦类功能。</p>
+    <p>简单说：<b>报销的事大家共用；日程和待办只属于你自己，别人看不到，服务器也拿不到。</b>但换设备、换浏览器或清除浏览器数据时，本机数据不会自动跟过去，请用页面内的「导出」自行备份。</p>
+  </div>
+
+  <section id="s2">
+    <h2><span class="n">01</span>第一次打开，先做这 3 件事</h2>
+    <div class="step"><div class="i">1</div><div class="t"><b>点右上角「身份登记」</b>，手动填写姓名、书院、部门。网页<b>不获取任何微信资料</b>，也不需要授权摄像头、定位或通讯录，输入法保持你自己的习惯，不会被锁定。</div></div>
+    <div class="step"><div class="i">2</div><div class="t"><b>确认下载位置</b>：到「设置 → 下载位置」点「设为桌面」，以后导出的材料包会直接存到桌面，不用每次找文件。</div></div>
+    <div class="step"><div class="i">3</div><div class="t"><b>想换外观</b>：到「设置 → 界面外观」选壁纸。默认是干净的一片空白；有 22 张内置图，也可以一次导入多张自己的图片。<b>自定义壁纸只存本机，不上传。</b></div></div>
+    <div class="note">不需要注册账号、不需要密码、不需要安装软件。把链接发给同事，对方打开就能一起用。桌面上的快捷方式「报销系统网页版（线上）」双击即可打开。</div>
+  </section>
+
+  <section id="s3">
+    <h2><span class="n">02</span>怎么提交一笔报销</h2>
+    <ol>
+      <li>点顶部「提交报销」，填写事由、金额、类型等基本信息。</li>
+      <li>添加材料：<b>所有选文件入口都支持一次选多张图片 / 多份文件</b>。可以按板块逐个选，也可以把一堆文件直接拖进「批量导入报销文件」区域，系统会按文件名关键词自动归类到发票、策划案、支付截图等板块，认不出来的放进「其他（备用）」。</li>
+      <li><b>单笔最多 30 份</b>，超出部分会自动忽略并提示；单份文件上限 15 MB。必交材料没齐时会提醒你。</li>
+      <li>点「提交」，在「我的进度」里就能看到这笔单子了。</li>
+    </ol>
+    <div class="note">材料可以<b>直接在网页里点开看图片</b>，不用先下载。导出时会<b>按板块分成以板块命名的小文件夹</b>，里面是文件本体，不是一串代码或文字清单。</div>
+  </section>
+
+  <section id="s4">
+    <h2><span class="n">03</span>进度、审核与公告</h2>
+    <h3>我的进度</h3>
+    <p>按你登记的身份显示自己的单据，能看到五段流程和当前阶段。<b>被退回时会显示退回原因留言</b>，照着改完可以重新提交。</p>
+    <h3>审核</h3>
+    <p>有审核权限的人在这里处理待审单据，可查看材料、通过或退回（退回时填写原因）。管理 / 审核密钥在页面中以隐藏方式校验，源码里没有明文；最高管理还可以删除项目。</p>
+    <h3>公告</h3>
+    <p>发布和查看通知，未读会有小红点。公告属于在线共享数据，所有打开链接的人看到的是同一份。</p>
+    <h3>全部历史与一键导出</h3>
+    <p>查看所有单据并批量导出材料包；导出文件默认下载到桌面（若浏览器不支持目录授权，会退回浏览器默认下载）。</p>
+  </section>
+
+  <section id="s5">
+    <h2><span class="n">04</span>项目组与世界公屏</h2>
+    <h3>项目组（小房间会议）</h3>
+    <p>输入<b>四位房间号</b>加入会议，可自定义或用系统随机抽取；<code>0000</code> 是长期保留房间，随时可进、不会关闭。房间号唯一，关闭后号码回到池子可再次使用。支持实时文字和文件（可一次选多份），约 2 秒刷新一次。</p>
+    <h3>世界公屏（所有人可见）</h3>
+    <p>类似 QQ 群聊的公共频道，<b>所有打开本链接的人都看得见</b>，不用加入房间。支持文字、表情、表情包图片、图片、视频和普通文件，一次可选多份，约 2 秒刷新，自己的消息靠右显示。</p>
+    <div class="danger"><b>请注意：</b>世界公屏是公开频道，请不要发送身份证号、银行卡、密码、私人联系方式等敏感信息。单文件上限：图片 8 MB / 视频 20 MB / 普通文件 15 MB。</div>
+    <h3>客服反馈</h3>
+    <p>遇到问题时在这里留言，客服凭专用密钥查看和处理反馈。</p>
+  </section>
+
+  <section id="s6">
+    <h2><span class="n">05</span>日程 · 待办表（重点：纯本机）</h2>
+    <p>它<b>替换了原来的日程表位置</b>，功能更完整，共 13 个板块：今日进度、月历、任务清单、周常任务、日程配置、定时任务、本周一览、项目备忘录、MAGI 决议、幸运转盘、记账本、购物清单、预算单。含增删改查、完成状态、分类、优先级、重复、提醒、搜索筛选、统计与本地导入导出。</p>
+    <div class="danger"><b>⛨ 隐私承诺（页面顶部也有醒目提示）：</b>这里的日程、任务、周常、时间表、项目备忘录、记账、购物清单、预算、转盘与决议等<b>全部内容，仅保存在你当前浏览器的本机存储 <code>daily-planner-v1</code> 中：不上传服务器、不写入任何数据库、不参与多端同步、不向任何第三方转移</b>。本功能完全离线运行，<b>不含天气联网服务，也不含算卦 / 占卜 / 运势类功能</b>。它与报销单据、公告等在线数据完全隔离，互不影响。</div>
+    <div class="ok"><b>请自行备份：</b>清除浏览器站点数据、换设备、换浏览器或使用无痕模式，本机数据都不会自动跟过来。重要内容请用页面内的「导出」保存成文件，需要时用「导入」恢复。手机上建议点「全屏打开」获得更好体验。</div>
+  </section>
+
+  <section id="s7">
+    <h2><span class="n">06</span>设置页里还有什么</h2>
+    <ul>
+      <li><b>使用说明书</b>：就是本页，可在这里直接打开，也能「新页面打开 / 打印」存成 PDF。</li>
+      <li><b>身份与权限</b>：登记身份、切换管理 / 审核权限。</li>
+      <li><b>下载位置</b>：一键设为桌面，导出不再到处找。</li>
+      <li><b>界面外观</b>：默认空白背景；22 张内置壁纸 + 自行导入本地图片（最多 20 张、单张 8 MB），自定义图片只存本机 IndexedDB。</li>
+      <li><b>存储状态</b>：查看当前设备保存的单据、公告与材料数量。</li>
+      <li><b>深浅色主题</b>：右上角一键切换。</li>
+    </ul>
+  </section>
+
+  <section id="s8">
+    <h2><span class="n">07</span>数据到底存在哪里（一张表看懂）</h2>
+    <table>
+      <thead><tr><th>内容</th><th>存在哪</th><th>别人能看到吗</th><th>换设备还在吗</th></tr></thead>
+      <tbody>
+        <tr><td>报销单据、材料本体、公告</td><td>在线服务器（同一链接共享）</td><td>能，同一链接的人共用</td><td>在，自动同步</td></tr>
+        <tr><td>项目组消息、世界公屏消息、客服反馈</td><td>在线服务器（独立文件，与报销数据隔离）</td><td>能</td><td>在</td></tr>
+        <tr><td>身份登记、角色、公告已读、壁纸选择偏好</td><td>当前浏览器本机</td><td>不能</td><td>不在</td></tr>
+        <tr><td><b>日程 · 待办表全部内容</b></td><td><b>仅当前浏览器本机 <code>daily-planner-v1</code></b></td><td><b>不能</b></td><td><b>不在，需自行导出备份</b></td></tr>
+        <tr><td>自行导入的自定义壁纸</td><td>仅当前浏览器本机 IndexedDB</td><td>不能</td><td>不在</td></tr>
+      </tbody>
+    </table>
+    <div class="note">想让同事看到同一份报销数据，请把<b>带 <code>?sharecode=</code> 的完整链接</b>发给他们；只发域名可能进不去。日程待办永远不会因为分享链接而同步给任何人。</div>
+  </section>
+
+  <section id="s9">
+    <h2><span class="n">08</span>常见问题</h2>
+    <div class="q"><div class="qq">Q：为什么同事看不到我的日程待办？</div><div class="aa">A：这是设计如此。日程待办是纯本机功能，按你的要求不做任何上传与同步，所以只有你自己这台设备看得到。</div></div>
+    <div class="q"><div class="qq">Q：清了浏览器缓存 / 换了电脑，日程没了怎么办？</div><div class="aa">A：从之前用「导出」保存的文件里「导入」即可恢复。建议定期导出备份；报销单据不受影响，会在线同步回来。</div></div>
+    <div class="q"><div class="qq">Q：一次能选多少文件？</div><div class="aa">A：所有选文件入口都支持一次多选；单笔报销最多 30 份，单份 15 MB。世界公屏单文件：图片 8 MB / 视频 20 MB / 普通文件 15 MB。</div></div>
+    <div class="q"><div class="qq">Q：导出的压缩包里怎么是文字清单，不是原图？</div><div class="aa">A：正常情况会是文件本体并按板块分文件夹。若曾出现清单，多半是旧版缓存，请刷新一次（或点日程页旁的「重新载入」）；新版本已把材料本体一起同步。</div></div>
+    <div class="q"><div class="qq">Q：网页会不会要我的微信信息、摄像头或定位？</div><div class="aa">A：不会。身份信息全部手动填写，不采集微信资料，不申请摄像头与定位权限，也不会锁定输入法。</div></div>
+    <div class="q"><div class="qq">Q：手机上能用吗？</div><div class="aa">A：可以，页面会自动适配窄屏。日程待办建议点「全屏打开」；也可以把网页添加到主屏幕当 App 用。</div></div>
+    <div class="q"><div class="qq">Q：网站需要一直交钱吗？</div><div class="aa">A：托管链接、续期与费用以平台「设置 — 数据管理 — 应用」中的说明为准，本说明书不涉及费用承诺。</div></div>
+  </section>
+
+  <div class="ft">
+    宸阳书院报销系统 · 网页版工作台　·　本说明书为静态页面，不加载任何外部资源、不发起任何网络请求<br>
+    数据边界以页面内「本地专属 · LOCAL ONLY」提示为准　·　建议打印或另存为 PDF 供新同事快速上手
+  </div>
+</div>
+</body>
+</html>

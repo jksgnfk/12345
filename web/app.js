@@ -1121,7 +1121,7 @@
     var p = $('page-' + tab); if (p) p.hidden = false;
     document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
     renderAll();
-    if (tab === 'schedule' && window.CySchedule) window.CySchedule.render();
+    if (tab === 'schedule' && window.CyPlanner) window.CyPlanner.onShow();
     if (tab === 'room') { roomList(); roomStartPoll(); } else roomStopPoll();
     if (window.CyWorld) window.CyWorld.setActive(tab === 'world');
     if (tab === 'service' && service.on) feedbackLoad().then(renderService).catch(function () { });
@@ -2068,7 +2068,8 @@
 
   /* ---------- 事件委托 ---------- */
   /* 供独立模块复用的本机能力：提示条 + 默认保存到桌面的下载。
-   * 日程模块只调用这两个函数，不接触 state / 网络接口。 */
+   * 纯本地模块（壁纸、世界公屏、说明书等）只调用这两个函数，
+   * 不接触共享 state / 在线同步接口。 */
   window.CyToast = toast;
   window.CyAppDownload = function (bytes, name, mime) {
     prepareDownloadDir();
