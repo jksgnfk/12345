@@ -37,7 +37,7 @@
   var OTHER_MAT = mk('other', false, true);
   var PAY_METHODS = ['学生付款', '老师工资卡付款', '老师公务卡', '老师对公卡付款', '学校对公账户付款'];
   var TYPES = ['活动', '采购', '差旅', '培训', '其他'];
-  var MAX_FILES = 50;
+  var MAX_FILES = 30;   /* 报销端单笔可导入的文件上限 */
   var EXPIRE_MS = 30 * 24 * 3600 * 1000;
   /* 权限密钥只以 SHA-256 摘要形式存在（见下方 KEY_HASH），不保留明文 */
   var K_STATE = 'cy_web_v2_state', K_THEME = 'cy_web_v2_theme';
@@ -1108,6 +1108,7 @@
     var p = $('page-' + tab); if (p) p.hidden = false;
     document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
     renderAll();
+    if (tab === 'schedule' && window.CySchedule) window.CySchedule.render();
     if (tab === 'room') { roomList(); roomStartPoll(); } else roomStopPoll();
     if (tab === 'service' && service.on) feedbackLoad().then(renderService).catch(function () { });
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
@@ -1330,6 +1331,76 @@
     var n = 0; Object.keys(formFiles).forEach(function (k) { n += (formFiles[k] || []).length; });
     return n;
   }
+  /* ---------- 报销端批量导入文件 ----------
+   * 允许一次拖入 / 选择多个文件，按文件名关键词自动归入对应材料板块；
+   * 无法识别或单份板块已满时归入「其他（备用）」。总数受 MAX_FILES 限制。 */
+  var MAT_HINTS = [
+    { key: 'invoice', re: /(发票|票据|invoice|fapiao|receipt)/i },
+    { key: 'plan', re: /(策划|预算|方案|plan|budget|proposal)/i },
+    { key: 'pay', re: /(支付|付款|转账|汇款|pay|payment|transfer)/i },
+    { key: 'purchase', re: /(购买|订单|商品|采购|截图|purchase|order|goods)/i },
+    { key: 'proof', re: /(证明|凭证|proof|evidence|certificate)/i },
+    { key: 'claim', re: /(领用|清单|claim|checklist)/i }
+  ];
+  var MAX_ONE_FILE = 15 * 1024 * 1024;   // 单文件 15 MB，避免浏览器内存压力
+  function classifyMat(name) {
+    for (var i = 0; i < MAT_HINTS.length; i++) if (MAT_HINTS[i].re.test(name)) return MAT_HINTS[i].key;
+    return 'other';
+  }
+  function pickMatKey(name) {
+    var want = classifyMat(name);
+    var m = activeMats().find(function (x) { return x.key === want; });
+    if (!m) return 'other';
+    if (!m.multiple && (formFiles[want] || []).length) return 'other';
+    return want;
+  }
+  function addFormFile(key, file) {
+    return file.arrayBuffer().then(function (buf) {
+      var fkey = uid();
+      return putFile(fkey, new Uint8Array(buf)).then(function () {
+        var ext = guessExt(file.name) || 'bin';
+        var arr = formFiles[key] || (formFiles[key] = []);
+        arr.push({
+          name: file.name, ext: ext, size: buf.byteLength,
+          type: /^(png|jpg|jpeg|gif|webp|bmp)$/i.test(ext) ? 'image' : 'file',
+          key: fkey, path: '', fileID: '', _buf: new Uint8Array(buf)
+        });
+      });
+    });
+  }
+  function onBulkFiles(fileList) {
+    var files = Array.from(fileList || []).filter(function (f) {
+      if (f.size <= MAX_ONE_FILE) return true;
+      toast('已跳过超大文件：' + f.name + '（单文件上限 15 MB）'); return false;
+    });
+    if (!files.length) return;
+    var free = MAX_FILES - totalFormFiles();
+    if (free <= 0) { toast('已达 ' + MAX_FILES + ' 份上限，请先移除部分文件'); return; }
+    var use = files.slice(0, free), skipped = files.length - use.length;
+    (async function () {
+      for (var i = 0; i < use.length; i++) await addFormFile(pickMatKey(use[i].name), use[i]);
+      renderFormMats();
+      toast('已导入 ' + use.length + ' 份报销文件' +
+        (skipped ? '（超出 ' + MAX_FILES + ' 份上限，忽略 ' + skipped + ' 份）' : ''));
+    })().catch(function (e) { toast('导入失败：' + (e && e.message ? e.message : '读取错误')); });
+  }
+  function bindBulkDrop() {
+    var box = $('fBulkDrop');
+    if (!box) return;
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      box.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); box.classList.add('over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      box.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); box.classList.remove('over'); });
+    });
+    box.addEventListener('drop', function (e) {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) onBulkFiles(e.dataTransfer.files);
+    });
+    /* 防止拖到页面其它区域时浏览器直接打开文件、离开当前页 */
+    document.addEventListener('dragover', function (e) { e.preventDefault(); });
+    document.addEventListener('drop', function (e) { e.preventDefault(); });
+  }
+
   function renderFormMats() {
     $('fMats').innerHTML = activeMats().map(function (m) {
       var list = formFiles[m.key] || [];
@@ -1343,7 +1414,9 @@
           return '<span class="chip"><span>' + esc(f.name) + '</span><b data-act="delMat" data-key="' + esc(m.key) + '" data-i="' + i + '">×</b></span>';
         }).join('') : '<span class="t-sub">未选择</span>') + '</div></div>';
     }).join('');
-    $('fCount').textContent = '已选 ' + totalFormFiles() + ' / ' + MAX_FILES + ' 份';
+    var n = totalFormFiles();
+    $('fCount').textContent = '已选 ' + n + ' / ' + MAX_FILES + ' 份';
+    if ($('fBulkCount')) $('fBulkCount').textContent = n + ' / ' + MAX_FILES;
   }
   function resetForm() {
     formFiles = {};
@@ -1966,8 +2039,9 @@
 
   /* ---------- 主题 ---------- */
   function applyTheme() {
-    var t = 'light';
-    try { t = localStorage.getItem(K_THEME) || 'light'; } catch (e) { }
+    var t = 'dark';
+    try { t = localStorage.getItem(K_THEME) || 'dark'; } catch (e) { }
+    if (t !== 'light' && t !== 'dark') t = 'dark';
     document.documentElement.dataset.theme = t;
     $('themeBtn').textContent = t === 'dark' ? '切换浅色' : '切换深色';
   }
@@ -1979,6 +2053,14 @@
   }
 
   /* ---------- 事件委托 ---------- */
+  /* 供独立模块复用的本机能力：提示条 + 默认保存到桌面的下载。
+   * 日程模块只调用这两个函数，不接触 state / 网络接口。 */
+  window.CyToast = toast;
+  window.CyAppDownload = function (bytes, name, mime) {
+    prepareDownloadDir();
+    download(bytes, name, mime);
+  };
+
   document.addEventListener('click', function (e) {
     if (e.target.id === 'mask') { closeDrawer(); return; }
     if (e.target.id === 'modalMask') { closeModal(); return; }
@@ -2086,6 +2168,7 @@
     else if (t.id === 'aFilter') renderAudit();
     else if (t.id === 'fType' || t.id === 'fClothing') renderFormMats();
     else if (t.dataset.mat) onMatFiles(t);
+    else if (t.id === 'fBulkFile' && t.files && t.files.length) { onBulkFiles(t.files); t.value = ''; }
     else if (t.id === 'drawerAddFile') onDrawerFiles(t);
     else if (t.id === 'importJsonFile' && t.files && t.files[0]) { importJSON(t.files[0]); t.value = ''; }
     else if (t.id === 'importSnapFile' && t.files && t.files[0]) { importSnapshot(t.files[0]); t.value = ''; }
@@ -2127,6 +2210,7 @@
   function init() {
     initFormSelects();
     applyTheme();
+    bindBulkDrop();
     loadDownloadDir();
     loadState();
     roomRestore();

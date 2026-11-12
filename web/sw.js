@@ -1,20 +1,26 @@
 /* 宸阳书院报销系统 · 网页版 Service Worker
  * 策略：同源 GET 走 network-first（部署后自动更新），离线回退缓存。
- * /api/ 共享数据接口完全不拦截（必须实时、绝不缓存）；云同步的跨域 POST 也不拦截；
- * file:// 协议下不会注册本脚本。
+ * /api/ 共享数据接口完全不拦截（必须实时、绝不缓存）；file:// 协议下不会注册本脚本。
+ * 日程表数据存于 localStorage，本脚本不读取、不缓存、不转发任何日程内容。
  */
-var CACHE = 'cy-web-v8';
-var ASSETS = [
-  './', './index.html', './app.js', './zip.js',
-  './manifest.webmanifest', './icon.svg',
-  './多端使用方案.html'
+var CACHE = 'cy-web-v9';
+var CORE = [
+  './', './index.html', './app.js', './zip.js', './visual.js', './schedule.js',
+  './manifest.webmanifest', './icon.svg', './多端使用方案.html'
+];
+var ART = [
+  './art/ak-01.jpg', './art/ak-02.jpg', './art/ak-03.jpg', './art/ak-04.webp',
+  './art/ak-05.jpg', './art/ak-06.webp', './art/ak-07.webp', './art/ak-08.jpg'
 ];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
-    caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); })
-      .catch(function () { /* 个别资源缺失不阻断安装 */ })
-      .then(function () { return self.skipWaiting(); })
+    caches.open(CACHE).then(function (c) {
+      /* 逐个缓存：任一资源缺失不影响其它资源，避免 addAll 原子失败导致整站无缓存 */
+      return Promise.all(CORE.concat(ART).map(function (u) {
+        return c.add(u).catch(function () { });
+      }));
+    }).then(function () { return self.skipWaiting(); })
   );
 });
 

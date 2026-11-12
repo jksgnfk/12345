@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>报销系统网页版 · 使用说明</title>
 <style>
-:root{--bg:#f6f7f9;--panel:#fff;--line:#e3e6eb;--text:#1d2430;--text2:#5a6472;--accent:#2b7cd3;--code:#f0f2f5}
-@media(prefers-color-scheme:dark){:root{--bg:#141820;--panel:#1d232e;--line:#303846;--text:#e8edf4;--text2:#a3aec0;--accent:#69a9f0;--code:#252c38}}
+:root{--bg:#f6f7f9;--panel:#fff;--line:#e3e6eb;--text:#1d2430;--text2:#5a6472;--accent:#a67d00;--code:#f0f2f5}
+@media(prefers-color-scheme:dark){:root{--bg:#141820;--panel:#1d232e;--line:#303846;--text:#e8edf4;--text2:#a3aec0;--accent:#e8b93b;--code:#252c38}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
 .wrap{max-width:820px;margin:0 auto;padding:28px 20px 60px}h1{font-size:24px;margin:0 0 6px}h2{font-size:17px;margin:26px 0 8px;padding-left:10px;border-left:3px solid var(--accent)}
 p,li{color:var(--text2)}a{color:var(--accent)}code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:13px;color:var(--text)}
@@ -23,6 +23,7 @@ ul{padding-left:20px;margin:6px 0}.ft{margin-top:32px;font-size:12px;color:var(-
 <li>任意设备（电脑 / 手机 / 平板）打开同一在线链接即可使用，无需安装。</li>
 <li>单据、公告、材料文件本体自动同步到本站服务端；打开页面时拉取，操作后自动推送，其它设备约 6 秒内刷新。</li>
 <li>身份、角色、密钥、公告未读状态只保存在当前设备，不上传。</li>
+<li><b>例外：</b>「日程表」的全部信息任何情况下都只保存在当前设备，不参与自动同步。</li>
 <li>桌面快捷方式双击即可打开；也可把网页「添加到主屏幕 / 安装为应用」离线使用。</li>
 </ul></div>
 
@@ -48,6 +49,14 @@ ul{padding-left:20px;margin:6px 0}.ft{margin-top:32px;font-size:12px;color:var(-
 <li>密钥不在网页中明文展示：管理 / 审核角色在本地比对摘要以支持离线使用，客服密钥由服务端校验。正式生产建议改为服务端签发角色会话。</li>
 <li>「设置 → 导出完整快照」可得到含全部材料本体的 ZIP，用于备份或换设备；「导入完整快照」可一键恢复。建议每月导出一次。</li>
 <li>链接依赖 sharecode 会话，适合内部使用；本地双击 <code>index.html</code> 时数据仅存当前浏览器，客服与项目组需在线链接。</li>
+</ul></div>
+
+<h2>5 · 报销文件与本地日程</h2>
+<div class="card"><ul>
+<li>「提交报销」页支持按板块选文件，也可把多个文件直接拖入「批量导入报销文件」区，系统按文件名关键词自动归类；<b>单笔上限 30 份</b>，超出部分自动忽略。单文件上限 15 MB。</li>
+<li>「日程表」提供月历、当日安排、增删改查、完成状态、分类、优先级、重复（每天 / 每周 / 每月 / 每年）、地点备注、搜索筛选与到点提醒。</li>
+<li>日程数据仅写入本机 <code>localStorage['cy_local_schedule_v1']</code>：不上传服务器、不进数据库、不参与多端同步，也不会出现在报销数据备份或完整快照中。请自行用「导出本地日程」备份。</li>
+<li>「设置 → 界面外观」可在 8 张美术素材中切换工作台背景；素材为网页自带静态文件，选择偏好仅存本机。</li>
 </ul></div>
 
 <div class="ft">网页版为独立 HTML / JS 应用，与微信小程序分属两套代码体系，互不影响。托管链接、续期与费用以平台「设置 — 数据管理 — 应用」为准。</div>
