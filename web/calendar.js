@@ -407,15 +407,18 @@
   }
 
   /* ==========================================================
-   * 学生会行事历配套材料：拖入 / 手机选文件 → 本地格式校验 → 分片上传
-   * → 后台统一汇总 → 审核端学期末批量导出（原始字节，不重新压缩）
-   * 全程无需填写任何表单：提交人取当前已登记身份，时间由服务端记录。
+   * 学生会行事历配套材料：四类分开提交 → 格式校验 → 分片上传
+   * → 后台按类别汇总 → 学期末按类别分别打包导出（原始字节）
+   * 上传即提交：提交人取已登记身份，提交部门选填并自动带出，时间由服务端记录。
    * 数据域 /api/calendar/material 与报销、行事历审批互不相干。
    * ========================================================== */
   var MAT_API = './api/calendar/material';
   var MAT_CHUNK = 1024 * 1024;
   var MAT_MAX = 300 * 1024 * 1024;
   var M = { items: [], rev: 0, busy: false, sel: {}, loading: false };
+  var SPEC = (typeof window !== 'undefined' && window.CyMatSpec) || null;
+  var CAT_KEYS = ['roster', 'photos', 'plan', 'other'];
+  var CNT_IDS = { roster: 'matCntRoster', photos: 'matCntPhotos', plan: 'matCntPlan', other: 'matCntOther' };
 
   function matApi(body) {
     return fetch(MAT_API, {
@@ -463,44 +466,68 @@
   function matProgress(text) {
     var p = $('matProgress'); if (p) { p.textContent = text || ''; p.hidden = !text; }
   }
-  function matParts(it) {
-    return (it.parts || []).map(function (p) {
-      return '<span class="mat-part">' + esc(p.label) + '：' + esc(p.name) + '</span>';
-    }).join(' ');
+  function catKey(it) { return SPEC ? SPEC.catKey(it) : 'other'; }
+  function catLabel(it) { return SPEC ? SPEC.labelOf(it) : '其他'; }
+  function matTag(it) {
+    var legacy = !SPEC || !SPEC.catOf(it.category);
+    return '<span class="mat-tag' + (legacy ? ' legacy' : '') + ' t-' + catKey(it) + '">' + esc(catLabel(it)) + '</span>';
+  }
+  function matNote(it) {
+    if (it.planType) return '<div class="cal-note">策划案类型：' + esc(it.planType) + '</div>';
+    if (it.parts && it.parts.length) return '<div class="cal-note">旧版总包：' +
+      esc(it.parts.map(function (p) { return p.name; }).join(' / ')) + '</div>';
+    return '';
+  }
+  function clearMatInputs() {
+    var list = document.querySelectorAll('[data-mat-file]');
+    Array.prototype.forEach.call(list, function (x) { try { x.value = ''; } catch (e) { } });
   }
   function renderMat() {
     var list = M.items.slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    var counts = { roster: 0, photos: 0, plan: 0, other: 0 };
+    var people = {}, total = 0;
+    list.forEach(function (x) {
+      counts[catKey(x)] = (counts[catKey(x)] || 0) + 1;
+      people[x.from || '未登记'] = 1;
+      total += Number(x.size) || 0;
+    });
+    CAT_KEYS.forEach(function (k) {
+      var el = $(CNT_IDS[k]); if (el) el.textContent = counts[k] + ' 份';
+    });
     var my = $('matMyList');
     if (my) {
       my.innerHTML = list.map(function (it) {
-        return '<tr><td><b>' + esc(cut(it.name, 46)) + '</b><div class="cal-note">' + matParts(it) + '</div></td>' +
-          '<td>' + esc(it.from || '—') + '</td><td>' + esc(it.dept || '—') + '</td><td>' + sizeText(it.size) + '</td>' +
-          '<td class="cal-time">' + fmt(it.createdAt) + '</td>' +
+        return '<tr><td>' + matTag(it) + '</td>' +
+          '<td><b>' + esc(cut(it.name, 46)) + '</b>' + matNote(it) + '</td>' +
+          '<td>' + esc(it.from || '—') + '</td><td>' + esc(it.dept || '—') + '</td>' +
+          '<td>' + sizeText(it.size) + '</td><td class="cal-time">' + fmt(it.createdAt) + '</td>' +
           '<td><button class="btn ghost sm" type="button" data-cal="matDownload" data-key="' + esc(it.key) +
-          '" data-name="' + esc(it.name) + '">下载原包</button></td></tr>';
+          '" data-name="' + esc(it.name) + '">下载原文件</button></td></tr>';
       }).join('');
       var e = $('matMyEmpty'); if (e) e.hidden = list.length > 0;
       var c = $('matMyCount'); if (c) c.textContent = list.length + ' 份';
     }
     var st = $('matStats');
     if (st) {
-      var people = {}, total = 0;
-      list.forEach(function (x) { people[x.from || '未登记'] = 1; total += Number(x.size) || 0; });
-      st.innerHTML = '<div class="stat"><div class="k">已收集总包</div><div class="v c">' + list.length + '</div></div>' +
-        '<div class="stat"><div class="k">活动负责人</div><div class="v">' + Object.keys(people).length + '</div></div>' +
-        '<div class="stat"><div class="k">材料总体积</div><div class="v">' + sizeText(total) + '</div></div>' +
-        '<div class="stat"><div class="k">格式校验</div><div class="v">全部通过</div></div>';
+      var tiles = CAT_KEYS.map(function (k) {
+        var o = SPEC && SPEC.catOf(k);
+        return '<div class="stat"><div class="k">' + esc(o ? o.label : k) + '</div><div class="v c">' + counts[k] + '</div></div>';
+      });
+      tiles.push('<div class="stat"><div class="k">活动负责人</div><div class="v">' + Object.keys(people).length + '</div></div>');
+      tiles.push('<div class="stat"><div class="k">材料总体积</div><div class="v">' + sizeText(total) + '</div></div>');
+      st.innerHTML = tiles.join('');
     }
     var at = $('matAuditList');
     if (at) {
       at.innerHTML = list.map(function (it) {
         return '<tr><td><input type="checkbox" class="calchk" data-cal="matSel" data-id="' + esc(it.id) + '"' +
           (M.sel[it.id] ? ' checked' : '') + '></td>' +
-          '<td><b>' + esc(cut(it.name, 40)) + '</b><div class="cal-note">' + matParts(it) + '</div></td>' +
-          '<td>' + esc(it.from || '—') + '</td><td>' + esc(it.dept || '—') + '</td><td>' + sizeText(it.size) + '</td>' +
-          '<td class="cal-time">' + fmt(it.createdAt) + '</td>' +
+          '<td>' + matTag(it) + '</td>' +
+          '<td><b>' + esc(cut(it.name, 40)) + '</b>' + matNote(it) + '</td>' +
+          '<td>' + esc(it.from || '—') + '</td><td>' + esc(it.dept || '—') + '</td>' +
+          '<td>' + sizeText(it.size) + '</td><td class="cal-time">' + fmt(it.createdAt) + '</td>' +
           '<td class="cal-ops"><button class="btn ghost sm" type="button" data-cal="matDownload" data-key="' + esc(it.key) +
-          '" data-name="' + esc(it.name) + '">下载原包</button>' +
+          '" data-name="' + esc(it.name) + '">下载原文件</button>' +
           '<button class="btn ghost sm danger" type="button" data-cal="matDel" data-id="' + esc(it.id) + '">删除</button></td></tr>';
       }).join('');
       var ae = $('matAuditEmpty'); if (ae) ae.hidden = list.length > 0;
@@ -520,87 +547,96 @@
     }).catch(function (e) { if (!silent) toast('配套材料汇总加载失败：' + e.message); })
       .then(function () { M.loading = false; });
   }
-  function onMatFile(file) {
-    if (M.busy) { toast('正在上传上一份材料，请稍候'); return; }
-    matMsg(''); matProgress('');
-    if (!file) return;
-    if (!/\.zip$/i.test(file.name)) {
-      matMsg('<b>✗ 上传失败：请提交 1 个 .zip 格式的总压缩包</b><div>当前文件：' + esc(file.name) + '。文件未被上传。</div>', 'bad');
-      toast('上传失败：不是 .zip 总压缩包'); return;
-    }
-    if (file.size > MAT_MAX) {
-      matMsg('<b>✗ 上传失败：总压缩包超过 300 MB 上限</b><div>请压缩图片后重新打包。文件未被上传。</div>', 'bad');
-      toast('上传失败：文件过大'); return;
-    }
-    matMsg('<b>⏳ 正在校验总压缩包格式…</b>', '');
-    readAsBytes(file).then(function (u8) {
-      if (!window.CyPkgCheck) {
-        matMsg('<b>✗ 上传失败：格式校验组件未就绪，请刷新页面重试</b>', 'bad'); return null;
-      }
-      return window.CyPkgCheck.validate(u8, file.name).then(function (v) {
-        if (!v.ok) {
-          matMsg('<b>✗ ' + esc(v.msg) + '</b><div>文件未被上传，请按上方规范整理后重新打包。</div>', 'bad');
-          toast('上传失败，材料未提交'); return null;
-        }
-        matMsg('<b>✓ 格式校验通过，正在上传…</b><div>' +
-          v.parts.map(function (p) { return esc(p.label) + ' → ' + esc(p.name); }).join('　·　') + '</div>', 'ok');
-        return uploadMat(file, u8);
-      });
-    }).catch(function (e) {
-      matMsg('<b>✗ 上传失败：' + esc(e.message) + '</b>', 'bad');
-      toast('上传失败：' + e.message);
-    });
+  function planType() {
+    var el = $('matPlanType'); return el ? String(el.value || '').trim() : '';
   }
-  function uploadMat(file, u8) {
-    M.busy = true;
+  /* 一次拖入 / 选中的一批文件：先本地批校验，再逐份读字节并上传 */
+  function onMatFiles(cat, fileList) {
+    if (M.busy) { toast('正在上传上一批材料，请稍候'); return; }
+    matMsg(''); matProgress('');
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!SPEC) {
+      matMsg('<b>✗ 上传失败：规范校验组件未就绪，请刷新页面重试</b>', 'bad'); return;
+    }
+    var c = SPEC.catOf(cat);
+    if (!c) { matMsg('<b>✗ 上传失败：未找到对应的提交类别</b>', 'bad'); return; }
+    var pt = cat === 'plan' ? planType() : '';
+    var v = SPEC.checkBatch(cat, pt, files.map(function (f) { return { name: f.name, size: f.size }; }));
+    if (!v.ok) {
+      matMsg('<b>✗ ' + esc(v.msg) + '</b><div>本次文件均未被上传，请按上方规范整理后重新拖入对应类别的上传区。</div>', 'bad');
+      toast('上传失败，材料未提交'); return;
+    }
+    uploadBatch(files, cat, pt, c.label);
+  }
+  function uploadOne(f, u8, cat, pt, seq, total) {
     var up = 'up' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    var total = Math.max(1, Math.ceil(u8.length / MAT_CHUNK)), i = 0;
-    matProgress('0 / ' + total + ' 分片');
+    var chunks = Math.max(1, Math.ceil(u8.length / MAT_CHUNK)), i = 0;
+    matProgress('第 ' + seq + ' / ' + total + ' 份：0 / ' + chunks + ' 分片');
     function step() {
-      if (i >= total) {
-        matProgress('正在做最终校验并归档…');
+      if (i >= chunks) {
+        matProgress('第 ' + seq + ' / ' + total + ' 份：服务端最终校验并归档…');
         return matApi({
-          action: 'commit', uploadId: up, name: file.name, size: u8.length,
-          from: matUser(), dept: inputDept('matDept'), clientId: cid()
-        }).then(function () {
-          matMsg('<b>✓ 上传成功</b><div>' + esc(file.name) + '（' + sizeText(u8.length) +
-            '）已汇入后台，审核端可统一查看并做学期末批量导出。</div>', 'ok');
-          matProgress(''); M.busy = false;
-          var inp = $('matFile'); if (inp) inp.value = '';
-          toast('配套材料已提交');
-          return refreshMat(true);
+          action: 'commit', uploadId: up, name: f.name, size: u8.length,
+          category: cat, planType: pt, from: matUser(),
+          dept: inputDept('matDept'), clientId: cid()
         });
       }
       var slice = u8.subarray(i * MAT_CHUNK, Math.min((i + 1) * MAT_CHUNK, u8.length));
       return matApi({ action: 'chunk', uploadId: up, index: i, data: b64(slice) }).then(function () {
         i++;
-        matProgress('已上传 ' + i + ' / ' + total + ' 分片（' + Math.round(i / total * 100) + '%）');
+        matProgress('第 ' + seq + ' / ' + total + ' 份：已上传 ' + i + ' / ' + chunks + ' 分片');
         return step();
       });
     }
     return step().catch(function (e) {
-      matApi({ action: 'abort', uploadId: up }).catch(function () { });
-      matMsg('<b>✗ 上传失败：' + esc(e.message) + '</b><div>未完成的临时数据已从后台清除，可重新拖入。</div>', 'bad');
-      matProgress(''); M.busy = false;
-      toast('上传失败：' + e.message);
+      return matApi({ action: 'abort', uploadId: up }).catch(function () { }).then(function () { throw e; });
+    });
+  }
+  function uploadBatch(files, cat, pt, label) {
+    M.busy = true;
+    var done = 0;
+    matMsg('<b>✓ 格式校验通过，正在上传到「' + esc(label) + '」…</b><div>共 ' + files.length +
+      ' 份文件，依次上传；每份都由服务端再次校验，失败的文件不会保存。</div>', 'ok');
+    function next() {
+      if (done >= files.length) {
+        matMsg('<b>✓ 上传成功</b><div>「' + esc(label) + '」共 ' + done +
+          ' 份文件已汇入后台，审核端可按类别汇总并分别导出。</div>', 'ok');
+        matProgress(''); M.busy = false; clearMatInputs();
+        toast('配套材料已提交'); return refreshMat(true);
+      }
+      var f = files[done];
+      return readAsBytes(f).then(function (u8) {
+        var one = SPEC.checkOne(cat, pt, f.name, u8.length, u8);
+        if (!one.ok) throw new Error(one.msg);
+        return uploadOne(f, u8, cat, pt, done + 1, files.length);
+      }).then(function () { done++; return next(); });
+    }
+    return next().catch(function (e) {
+      matMsg('<b>✗ 上传失败：' + esc(e.message) + '</b><div>已完成的文件已保存，未完成的临时数据已从后台清除，可重新拖入。</div>', 'bad');
+      matProgress(''); M.busy = false; toast('上传失败：' + e.message);
+      return refreshMat(true);
     });
   }
   function matDownload(key, name) {
     var a = document.createElement('a');
     a.href = './api/calendar/material/file?key=' + encodeURIComponent(key) + '&dl=1';
-    a.download = name || '活动材料.zip';
+    a.download = name || '材料';
     document.body.appendChild(a); a.click(); a.remove();
   }
-  function matExportAll() {
+  /* category 为空 → 全部（ZIP 内按类别分文件夹）；否则只导出该类别的一个 ZIP */
+  function matExport(category) {
     if (!needKey()) return;
-    if (!M.items.length) { toast('暂无已收集的配套材料'); return; }
+    var c = category && SPEC ? SPEC.catOf(category) : null;
+    var picked = c ? M.items.filter(function (x) { return catKey(x) === c.key; }) : M.items;
+    if (!picked.length) { toast(c ? '「' + c.label + '」暂无已收集的文件' : '暂无已收集的配套材料'); return; }
     if (M.busy) { toast('正在上传，请稍候'); return; }
-    toast('正在汇总并逐份校验 ' + M.items.length + ' 份材料…');
-    var btn = $('matExportAll'); if (btn) btn.disabled = true;
+    toast('正在汇总并逐份校验 ' + picked.length + ' 份文件…');
+    var btns = document.querySelectorAll('[data-cal="matExportAll"],[data-cal="matExportCat"]');
+    Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
     fetch(MAT_API, {
       method: 'POST', cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'exportAll', key: S.key })
+      body: JSON.stringify({ action: 'exportAll', key: S.key, category: category || '' })
     }).then(function (r) {
       if (r.ok) return r.blob();
       return r.text().then(function (t) {
@@ -610,14 +646,16 @@
     }).then(function (blob) { return blob.arrayBuffer(); })
       .then(function (ab) {
         var d = new Date();
-        var fname = '行事历配套材料_学期末_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
-          '_' + M.items.length + '份.zip';
+        var fname = (c ? c.label : '行事历配套材料') + '_学期末_' + d.getFullYear() +
+          pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + picked.length + '份.zip';
         var bytes = new Uint8Array(ab);
         if (window.CyAppDownload) window.CyAppDownload(bytes, fname, 'application/zip');
         else fallback(bytes, fname);
-        toast('已完整导出 ' + M.items.length + ' 份总压缩包（原始字节）');
+        toast('已完整导出 ' + picked.length + ' 份文件（原始字节，按类别分别归档）');
       }).catch(function (e) { toast('导出失败：' + e.message); })
-      .then(function () { if (btn) btn.disabled = false; });
+      .then(function () {
+        Array.prototype.forEach.call(btns, function (b) { b.disabled = false; });
+      });
   }
   function matRemove(ids) {
     if (!needKey() || !ids.length) { if (!ids.length) toast('请先勾选要删除的材料'); return; }
@@ -629,25 +667,26 @@
     }).catch(function (e) { toast('删除失败：' + e.message); });
   }
   function bindMatDrop() {
-    var dz = $('matDrop');
-    if (!dz || dz.dataset.bound) return;
-    dz.dataset.bound = '1';
-    ['dragenter', 'dragover'].forEach(function (t) {
-      dz.addEventListener(t, function (e) { e.preventDefault(); e.stopPropagation(); dz.classList.add('over'); });
+    var zones = document.querySelectorAll('[data-drop]');
+    Array.prototype.forEach.call(zones, function (dz) {
+      if (dz.dataset.bound) return;
+      dz.dataset.bound = '1';
+      ['dragenter', 'dragover'].forEach(function (t) {
+        dz.addEventListener(t, function (e) { e.preventDefault(); e.stopPropagation(); dz.classList.add('over'); });
+      });
+      ['dragleave', 'drop'].forEach(function (t) {
+        dz.addEventListener(t, function (e) { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); });
+      });
+      dz.addEventListener('drop', function (e) {
+        var fs = e.dataTransfer && e.dataTransfer.files;
+        if (fs && fs.length) onMatFiles(dz.dataset.drop, fs);
+      });
+      dz.addEventListener('click', function (e) {
+        if (e.target.closest('label, button, input, select')) return;
+        var inp = dz.querySelector('[data-mat-file]'); if (inp) inp.click();
+      });
     });
-    ['dragleave', 'drop'].forEach(function (t) {
-      dz.addEventListener(t, function (e) { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); });
-    });
-    dz.addEventListener('drop', function (e) {
-      var fs = e.dataTransfer && e.dataTransfer.files;
-      if (!fs || !fs.length) return;
-      if (fs.length > 1) {
-        matMsg('<b>✗ 上传失败：一次只能提交 1 个总压缩包</b><div>请把三份命名子包放进同一个总包后再拖入。</div>', 'bad');
-        toast('一次只提交 1 个总压缩包'); return;
-      }
-      onMatFile(fs[0]);
-    });
-    /* 阻止浏览器把拖到页面空白处的文件直接打开（不影响其它拖拽区） */
+    /* 阻止浏览器把拖到页面空白处的文件直接打开 */
     ['dragover', 'drop'].forEach(function (t) {
       document.addEventListener(t, function (e) { e.preventDefault(); });
     });
@@ -672,7 +711,8 @@
     else if (a === 'preview') { e.preventDefault(); preview(t.dataset.key, t.dataset.name, t.dataset.mime); }
     else if (a === 'matDownload') matDownload(t.dataset.key, t.dataset.name);
     else if (a === 'matRefresh') { refreshMat(); toast('已刷新'); }
-    else if (a === 'matExportAll') matExportAll();
+    else if (a === 'matExportAll') matExport('');
+    else if (a === 'matExportCat') matExport(t.dataset.cat);
     else if (a === 'matDel') matRemove([t.dataset.id]);
     else if (a === 'matDelSel') matRemove(Object.keys(M.sel).filter(function (k) { return M.sel[k]; }));
     else if (a === 'toggleSecret') {
@@ -688,7 +728,7 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.id === 'calFiles' && t.files && t.files.length) { onPick(t.files); t.value = ''; }
-    else if (t.id === 'matFile' && t.files && t.files.length) { onMatFile(t.files[0]); t.value = ''; }
+    else if (t.dataset && t.dataset.matFile && t.files && t.files.length) { onMatFiles(t.dataset.matFile, t.files); t.value = ''; }
     else if (t.dataset.cal === 'matSel') { M.sel[t.dataset.id] = t.checked; renderMat(); }
     else if (t.id === 'matAuditSelAll') {
       M.items.forEach(function (x) { M.sel[x.id] = t.checked; });

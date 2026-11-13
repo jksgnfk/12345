@@ -530,6 +530,26 @@ textarea.fin{min-height:84px;resize:vertical}
   .mat-dept .inp{height:36px;flex:1 1 220px;max-width:340px;font-size:14px}
   .mat-dept-tip{font-size:12px;color:var(--text3);flex:1 1 100%}
   .mat-part{display:inline-block;margin:2px 6px 0 0;padding:1px 7px;border:1px solid var(--line);border-radius:10px;font-size:11px;color:var(--text2);background:var(--panel2)}
+  .mat-cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:12px 0 4px}
+  .mat-cat{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel2)}
+  .mat-cat-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+  .mat-cat-no{color:var(--cyan);font-size:16px;font-weight:700}
+  .mat-cat-must{font-size:11px;color:var(--red);border:1px solid var(--line);border-radius:10px;padding:1px 7px;background:var(--panel)}
+  .mat-cat-opt{font-size:11px;color:var(--text3);border:1px solid var(--line);border-radius:10px;padding:1px 7px;background:var(--panel)}
+  .mat-cat-cnt{margin-left:auto;font-size:12px;color:var(--text3)}
+  .mat-cat-tip{font-size:12px;color:var(--text3);margin:7px 0 10px}
+  .mat-drop-sm{padding:12px;gap:10px;align-items:center}
+  .mat-drop-sm .mat-drop-ic{font-size:22px}
+  .mat-drop-sm .mat-drop-tx{flex:1;min-width:110px;font-size:12px}
+  .mat-drop-sm .mat-drop-tx b{font-size:13px}
+  .mat-drop-sm .btn{font-size:12px;padding:6px 10px;white-space:nowrap}
+  .mat-plan{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:var(--text3)}
+  .mat-plan label{white-space:nowrap;color:var(--text2);font-weight:600}
+  .mat-plan .inp{flex:1 1 150px;max-width:220px;height:34px;font-size:13px}
+  .mat-export-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .mat-tag{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:10px;font-size:11.5px;color:var(--cyan);background:var(--panel2);white-space:nowrap}
+  .mat-tag.legacy{color:var(--text3)}
+  .mat-tag.t-other{color:var(--text2)}
   @media(max-width:760px){
     .cal-grid{grid-template-columns:1fr}
     .mat-drop{padding:14px;gap:10px}
@@ -675,22 +695,65 @@ textarea.fin{min-height:84px;resize:vertical}
   <!-- 行事历提交（独立数据域） -->
   <section class="page" id="page-calsubmit" hidden>
     <section class="panel panel-pad mat-panel">
-      <h2>学生会行事历配套材料收集 <span class="t-sub">/ 总压缩包上传</span></h2>
-      <p class="sub">多位活动负责人可把整理好的总压缩包<b>直接拖到下面</b>上传；手机端点「选择总压缩包」从手机文件里选即可。<b>上传即提交，无需填写任何信息</b>，系统自动记录当前身份、时间与提交部门；「提交部门」会自动带出，可改也可留空。</p>
+      <h2>学生会行事历配套材料收集 <span class="t-sub">/ 四类分开提交</span></h2>
+      <p class="sub">按 <b>人员名单 / 活动照片 / 策划案 / 其他</b> 四类<b>分别拖到各自的上传区</b>；手机端点每个区域的「选择文件」从手机里选。<b>上传即提交，无需填写任何信息</b>，系统自动记录身份、时间与提交部门（部门自动带出，可改可留空）。一个类别可一次选多份文件。</p>
       <div class="mat-spec">
         <b>提交规范（系统自动校验，不符合会明确提示「上传失败」，且不会保存文件）</b>
-        <div>只交 <b>1 个 .zip 总压缩包</b>，内部必须有且仅有 <b>3 个命名子压缩包</b>：</div>
+        <div>四个类别<b>分开交</b>，各自上传到自己的区域；<b>不要再把它们合成一个总压缩包</b>。</div>
         <div class="mat-spec-grid">
-          <span>① 人员名单.zip</span>
-          <span>② 活动照片.zip</span>
-          <span>③ 策划案三选一：手写策划案.zip / 校级红头文件.zip / 活动推文.zip</span>
+          <span>① 人员名单：表格 / PDF / 图片 / 压缩包</span>
+          <span>② 活动照片：照片 / 短视频 / 压缩包</span>
+          <span>③ 策划案：手写策划案 / 校级红头文件 / 活动推文（三选一）</span>
+          <span>④ 其他：补充材料，任意非可执行文件</span>
         </div>
-        <div>名称包含对应关键词即可通过，三个子包可放在总包内的文件夹里；<b>子包本身必须是完整 ZIP</b>。总包内其它普通文件（如说明.txt）不受限制，但不要再放别的 .zip。单个总包上限 300 MB，支持分片续传式上传。</div>
+        <div>策划案区必须先选定一种类型；每份文件 ≤ 300 MB、一次最多 30 份，支持分片续传；不允许可执行程序或脚本，.zip 会校验压缩包结构。</div>
       </div>
-      <div class="mat-drop" id="matDrop">
-        <div class="mat-drop-ic">📦</div>
-        <div class="mat-drop-tx"><b>把总压缩包拖到这里</b><span>电脑端拖拽 / 手机端点选，校验通过后自动上传</span></div>
-        <label class="btn primary file-btn">选择总压缩包<input type="file" id="matFile" accept=".zip,application/zip" hidden></label>
+      <div class="mat-cats">
+        <div class="mat-cat" data-cat="roster">
+          <div class="mat-cat-hd"><span class="mat-cat-no">①</span><b>人员名单</b><span class="mat-cat-must">必交</span><span class="mat-cat-cnt" id="matCntRoster">0 份</span></div>
+          <div class="mat-cat-tip">名单表格、PDF、图片或打包文件</div>
+          <div class="mat-drop mat-drop-sm" id="matDrop" data-drop="roster">
+            <div class="mat-drop-ic">📋</div>
+            <div class="mat-drop-tx"><b>拖到「人员名单」区</b><span>电脑拖拽 / 手机点选，可一次多份</span></div>
+            <label class="btn primary file-btn">选择文件<input type="file" id="matFile" data-mat-file="roster" multiple hidden></label>
+          </div>
+        </div>
+        <div class="mat-cat" data-cat="photos">
+          <div class="mat-cat-hd"><span class="mat-cat-no">②</span><b>活动照片</b><span class="mat-cat-must">必交</span><span class="mat-cat-cnt" id="matCntPhotos">0 份</span></div>
+          <div class="mat-cat-tip">照片原图、短视频或打包文件</div>
+          <div class="mat-drop mat-drop-sm" data-drop="photos">
+            <div class="mat-drop-ic">📷</div>
+            <div class="mat-drop-tx"><b>拖到「活动照片」区</b><span>电脑拖拽 / 手机点选，可一次多份</span></div>
+            <label class="btn primary file-btn">选择文件<input type="file" data-mat-file="photos" multiple hidden></label>
+          </div>
+        </div>
+        <div class="mat-cat" data-cat="plan">
+          <div class="mat-cat-hd"><span class="mat-cat-no">③</span><b>策划案</b><span class="mat-cat-must">必交 · 三选一</span><span class="mat-cat-cnt" id="matCntPlan">0 份</span></div>
+          <div class="mat-cat-tip">手写策划案 / 校级红头文件 / 活动推文，选一种再上传</div>
+          <div class="mat-plan">
+            <label for="matPlanType">策划案类型</label>
+            <select class="inp sel" id="matPlanType">
+              <option value="">请选择类型…</option>
+              <option value="手写策划案">手写策划案</option>
+              <option value="校级红头文件">校级红头文件</option>
+              <option value="活动推文">活动推文</option>
+            </select>
+          </div>
+          <div class="mat-drop mat-drop-sm" data-drop="plan">
+            <div class="mat-drop-ic">📝</div>
+            <div class="mat-drop-tx"><b>拖到「策划案」区</b><span>电脑拖拽 / 手机点选，可一次多份</span></div>
+            <label class="btn primary file-btn">选择文件<input type="file" data-mat-file="plan" multiple hidden></label>
+          </div>
+        </div>
+        <div class="mat-cat" data-cat="other">
+          <div class="mat-cat-hd"><span class="mat-cat-no">④</span><b>其他</b><span class="mat-cat-opt">选交</span><span class="mat-cat-cnt" id="matCntOther">0 份</span></div>
+          <div class="mat-cat-tip">未归入前三类的补充材料，任意非可执行文件</div>
+          <div class="mat-drop mat-drop-sm" data-drop="other">
+            <div class="mat-drop-ic">📎</div>
+            <div class="mat-drop-tx"><b>拖到「其他」区</b><span>电脑拖拽 / 手机点选，可一次多份</span></div>
+            <label class="btn primary file-btn">选择文件<input type="file" data-mat-file="other" multiple hidden></label>
+          </div>
+        </div>
       </div>
       <div class="mat-check" id="matCheckResult"></div>
       <div class="mat-progress" id="matProgress" hidden></div>
@@ -703,20 +766,20 @@ textarea.fin{min-height:84px;resize:vertical}
     </section>
     <section class="panel" style="margin-top:14px">
       <div class="toolbar">
-        <div><h2 style="font-size:16px;margin:0">已收集的配套材料</h2><div class="t-sub">后台统一汇总，所有负责人上传的总包都在这里，可下载原包</div></div>
+        <div><h2 style="font-size:16px;margin:0">已收集的配套材料</h2><div class="t-sub">后台统一汇总，四类分别归档，可下载每份原文件</div></div>
         <div class="spacer"></div>
         <span class="badge" id="matMyCount">0 份</span>
         <button class="btn ghost sm" type="button" data-cal="matRefresh">刷新</button>
       </div>
       <div class="table-wrap"><table class="tbl"><thead><tr>
-        <th>总压缩包 / 内部三个命名子包</th><th>提交人</th><th>提交部门</th><th>大小</th><th>时间</th><th>操作</th>
+        <th>类别</th><th>文件名 / 策划案类型</th><th>提交人</th><th>提交部门</th><th>大小</th><th>时间</th><th>操作</th>
       </tr></thead><tbody id="matMyList"></tbody></table></div>
       <div class="empty" id="matMyEmpty" hidden>还没有人上传配套材料</div>
     </section>
     <section class="panel panel-pad">
       <h2>行事历提交</h2>
       <p class="sub">填写「事由」与「需要」，可一次上传多份图片或文件（最多 30 份，单份 15 MB）。提交后进入「待受理」，由行事历审核端处理。</p>
-      <div class="cal-indep">上方是「配套材料收集」（只交 1 个按规范命名的总压缩包、免填写）；这里是「行事历项目审批」（填事由与需要）。两者互不影响，可只使用其中一项。</div>
+      <div class="cal-indep">上方是「配套材料收集」（四类分开交、免填写）；这里是「行事历项目审批」（填事由与需要）。两者互不影响，可只使用其中一项。</div>
       <div class="cal-indep">⛨ 行事历项目与报销单据使用两套完全独立的数据，互不影响；本页不会进入报销审核、报销进度或报销统计。</div>
       <div class="cal-grid" style="margin-top:14px">
         <div class="cal-field"><label for="calReason">事由 *</label><textarea class="inp cal-ta" id="calReason" maxlength="500" placeholder="例如：11 月书院活动场地申请"></textarea></div>
@@ -752,7 +815,7 @@ textarea.fin{min-height:84px;resize:vertical}
   <section class="page" id="page-calaudit" hidden>
     <section class="panel lock-panel" id="calLock">
       <div class="lk-ic">🗓️</div><h2>行事历审核端需验证身份</h2>
-      <p>凭行事历审核密钥进入：可统一汇总并学期末批量导出全部配套材料，可将「待受理」项目置为「通过」，或填写理由后「驳回」；可删除已通过 / 已驳回的项目，支持多项同时导出。</p>
+      <p>凭行事历审核密钥进入：可统一汇总并按类别导出全部配套材料，可将「待受理」项目置为「通过」，或填写理由后「驳回」；可删除已通过 / 已驳回的项目，支持多项同时导出。</p>
       <div class="lock-row">
         <input class="inp secret" id="calKey" type="text" autocomplete="off" inputmode="text" placeholder="输入行事历审核密钥">
         <button class="btn ghost sm" type="button" data-cal="toggleSecret">显示</button>
@@ -762,20 +825,26 @@ textarea.fin{min-height:84px;resize:vertical}
     <div id="calBody" hidden>
       <section class="panel panel-pad mat-panel">
         <div class="toolbar">
-          <div><h2 style="font-size:16px;margin:0">配套材料汇总 · 学期末批量导出</h2><div class="t-sub">统一汇总全部负责人上传的总压缩包，一键完整导出</div></div>
+          <div><h2 style="font-size:16px;margin:0">配套材料汇总 · 学期末按类别导出</h2><div class="t-sub">四类分开归档；可导出全部，也可每个类别单独导出一个压缩包</div></div>
           <div class="spacer"></div>
           <span class="badge info" id="matAuditCount">0 份</span>
-          <button class="btn primary sm" type="button" id="matExportAll" data-cal="matExportAll">学期末批量导出全部材料</button>
           <button class="btn ghost sm" type="button" data-cal="matRefresh">刷新</button>
-          <button class="btn ghost sm" type="button" data-cal="matDelSel">删除所选</button>
+          <button class="btn ghost sm danger" type="button" data-cal="matDelSel">删除所选</button>
+        </div>
+        <div class="mat-export-row">
+          <button class="btn primary sm" type="button" id="matExportAll" data-cal="matExportAll">导出全部（按类别分文件夹）</button>
+          <button class="btn ghost sm" type="button" data-cal="matExportCat" data-cat="roster">① 导出人员名单.zip</button>
+          <button class="btn ghost sm" type="button" data-cal="matExportCat" data-cat="photos">② 导出活动照片.zip</button>
+          <button class="btn ghost sm" type="button" data-cal="matExportCat" data-cat="plan">③ 导出策划案.zip</button>
+          <button class="btn ghost sm" type="button" data-cal="matExportCat" data-cat="other">④ 导出其他.zip</button>
         </div>
         <section class="stats" id="matStats"></section>
         <div class="table-wrap"><table class="tbl"><thead><tr>
           <th style="width:38px"><label class="cal-all"><input type="checkbox" id="matAuditSelAll"></label></th>
-          <th>总压缩包 / 内部三个命名子包</th><th>提交人</th><th>提交部门</th><th>大小</th><th>时间</th><th class="c-act">操作</th>
+          <th>类别</th><th>文件名 / 策划案类型</th><th>提交人</th><th>提交部门</th><th>大小</th><th>时间</th><th class="c-act">操作</th>
         </tr></thead><tbody id="matAuditList"></tbody></table></div>
         <div class="empty" id="matAuditEmpty" hidden>暂无已收集的材料</div>
-        <p class="hint" style="margin-top:10px">导出前服务端会逐份重算 SHA-256 与 CRC 并与上传记录比对，<b>任一不一致即中止导出</b>，避免产出残缺压缩包。导出包按「序号_提交部门_提交人」分文件夹（未填部门时为「序号_提交人」），内含负责人上传时的原始总包字节，并附导出清单（含每份材料的提交部门）与提交规范说明；默认保存到桌面。</p>
+        <p class="hint" style="margin-top:10px">「导出全部」会生成一个压缩包，<b>内部按「人员名单 / 活动照片 / 策划案 / 其他」分成独立文件夹</b>，各类别的文件分别存放；四个分类按钮则会<b>各自生成一个只含该类别的独立压缩包</b>。每份文件按「序号_提交部门_提交人」分文件夹（未填部门时为「序号_提交人」），旧版上传的总包归入「历史总包」。导出前服务端逐份重算 SHA-256 与 CRC 并与上传记录比对，<b>任一不一致即中止导出</b>；导出的是上传时的原始字节，并附导出清单（含类别、策划案类型、提交部门与 SHA-256）与提交规范说明，默认保存到桌面。</p>
       </section>
       <section class="stats" id="calStats"></section>
       <section class="panel">
@@ -1181,7 +1250,7 @@ textarea.fin{min-height:84px;resize:vertical}
 <script src="./visual.js"></script>
 <script src="./guide.js"></script>
 <script src="./world.js"></script>
-<script src="./pkgcheck.js"></script>
+<script src="./matspec.js"></script>
 <script src="./calendar.js"></script>
 <script src="./app.js"></script>
 </body>
