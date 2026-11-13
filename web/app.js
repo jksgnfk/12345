@@ -2125,6 +2125,7 @@
   window.CyAdmin = { isAdmin: adminOnNow, name: function () { return adminName; } };
   /* 配套材料上传免填写：由这里自动带出当前已登记身份，不要求用户再填任何表单 */
   window.CyAppUser = function () { return state.user ? (state.user.username || '') : ''; };
+  window.CyAppDept = function () { return state.user ? (state.user.dept || '') : ''; };
   window.CyAppDownload = function (bytes, name, mime) {
     prepareDownloadDir();
     download(bytes, name, mime);

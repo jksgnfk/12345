@@ -630,11 +630,14 @@ async function calMatExport(res, items) {
       continue;
     }
     var idx = (i + 1) < 10 ? '0' + (i + 1) : String(i + 1);
-    var folder = root + idx + '_' + calMatSafe(it.from || '未登记', 32) + '_' + calMatSafe(it.id || key, 24) + '/';
+    var dept = String(it.dept || '').trim();
+    var folder = root + idx + '_' + (dept ? calMatSafe(dept, 24) + '_' : '') +
+      calMatSafe(it.from || '未登记', 32) + '_' + calMatSafe(it.id || key, 24) + '/';
     var outName = folder + calMatSafe(it.name || '活动材料.zip', 120);
     entries.push({ name: folder, data: Buffer.alloc(0), size: 0, crc: 0 });
     entries.push({ name: outName, file: file, size: st.size, crc: crc });
     lines.push(idx + '. 提交人：' + (it.from || '未登记'));
+    lines.push('   提交部门：' + (dept || '未填写'));
     lines.push('   原文件名：' + (it.name || ''));
     lines.push('   大小：' + st.size + ' 字节    SHA-256：' + sha);
     lines.push('   上传时间：' + calMatStamp(it.createdAt));
@@ -649,6 +652,7 @@ async function calMatExport(res, items) {
   var readme = Buffer.from([
     '学生会行事历配套材料 · 提交规范', '',
     PKG.describe(), '',
+    '文件夹按「序号_提交部门_提交人」命名（未填部门时为「序号_提交人」），清单中记录每份材料的提交部门。',
     '本导出包内每个文件夹对应一位活动负责人上传的 1 份总压缩包，',
     '文件为上传时的原始字节，可直接解压使用；清单中附有 SHA-256 供核对完整性。',
     '本数据域与报销单据、行事历审批项目完全独立，互不影响。'
@@ -747,6 +751,7 @@ function handleCalendarMaterial(body, res, req) {
         id: 'CM' + now.toString(36) + Math.random().toString(36).slice(2, 8),
         key: key, name: name, size: full.length,
         from: String((body && body.from) || '').trim().slice(0, 40) || '未登记',
+        dept: String((body && body.dept) || '').trim().slice(0, 40),
         cid: String((body && body.clientId) || '').slice(0, 40),
         parts: v.parts, sha256: crypto.createHash('sha256').update(full).digest('hex'),
         createdAt: now
@@ -838,6 +843,7 @@ function handleCalendar(body, res, req) {
       id: 'C' + now.toString(36) + Math.random().toString(36).slice(2, 8),
       reason: reason, need: need,
       from: String((body && body.from) || '未登记').trim().slice(0, 40),
+      dept: String((body && body.dept) || '').trim().slice(0, 40),
       cid: String((body && body.cid) || '').slice(0, 40),
       files: files,
       status: 'pending', rejectReason: '',

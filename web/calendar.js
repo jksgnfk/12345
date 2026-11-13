@@ -135,6 +135,7 @@
     if (S.busy) return;
     var reason = ($('calReason') || {}).value || '', need = ($('calNeed') || {}).value || '';
     var from = ($('calFrom') || {}).value || '';
+    var dept = inputDept('calDept');
     if (!reason.trim()) { toast('请填写事由'); return; }
     if (!need.trim()) { toast('请填写需要'); return; }
     S.busy = true;
@@ -142,7 +143,7 @@
     uploadPicked().then(function (files) {
       return api({
         action: 'create', reason: cut(reason.trim(), 500), need: cut(need.trim(), 1000),
-        from: cut(from.trim(), 40) || '未登记', cid: cid(), files: files
+        from: cut(from.trim(), 40) || '未登记', dept: dept, cid: cid(), files: files
       });
     }).then(function (j) {
       $('calReason').value = ''; $('calNeed').value = '';
@@ -188,6 +189,7 @@
           '<td><b>' + esc(cut(it.reason, 40)) + '</b>' + (mine(it) ? ' <span class="cal-me">我提交的</span>' : '') +
           '<div class="cal-note">' + esc(cut(it.need, 60)) + '</div></td>' +
           '<td>' + esc(it.from || '—') + '</td>' +
+          '<td>' + esc(it.dept || '—') + '</td>' +
           '<td>' + statusTag(it) + '</td>' +
           '<td>' + fileLinks(it) + '</td>' +
           '<td>' + (it.rejectReason ? '<span class="cal-rj">' + esc(cut(it.rejectReason, 40)) + '</span>' : '—') + '</td>' +
@@ -217,6 +219,7 @@
           (S.sel[it.id] ? ' checked' : '') + '></td>' +
           '<td><b>' + esc(cut(it.reason, 36)) + '</b><div class="cal-note">需要：' + esc(cut(it.need, 60)) + '</div></td>' +
           '<td>' + esc(it.from || '—') + '</td>' +
+          '<td>' + esc(it.dept || '—') + '</td>' +
           '<td>' + statusTag(it) + '</td>' +
           '<td>' + fileLinks(it) + '</td>' +
           '<td>' + (it.rejectReason ? '<span class="cal-rj">' + esc(cut(it.rejectReason, 50)) + '</span>' : '—') + '</td>' +
@@ -341,6 +344,7 @@
         '事由：' + (it.reason || ''),
         '需要：' + (it.need || ''),
         '提交人：' + (it.from || ''),
+        '提交部门：' + (it.dept || '未填写'),
         '状态：' + (it.status === 'approved' ? '通过' : it.status === 'rejected' ? '已驳回' : '待受理'),
         '驳回理由：' + (it.rejectReason || '—'),
         '提交时间：' + fmt(it.createdAt),
@@ -356,7 +360,7 @@
         entries.push({ name: folder + '附件/', buffer: new Uint8Array(0) });
       }
       lines.push(pad(idx + 1) + '. [' + (it.status === 'approved' ? '通过' : it.status === 'rejected' ? '已驳回' : '待受理') + '] ' +
-        it.reason + ' / ' + it.from + ' / 附件 ' + fs.length + ' 份');
+        it.reason + ' / ' + it.from + ' / 部门 ' + (it.dept || '未填写') + ' / 附件 ' + fs.length + ' 份');
 
       return Promise.all(fs.map(function (f, i) {
         return fetch('./api/calendar/file?key=' + encodeURIComponent(f.key), { cache: 'no-store' })
@@ -429,6 +433,22 @@
   function matUser() {
     try { return (window.CyAppUser && window.CyAppUser()) || ''; } catch (e) { return ''; }
   }
+  function appDept() {
+    try { return (window.CyAppDept && window.CyAppDept()) || ''; } catch (e) { return ''; }
+  }
+  function inputDept(id) {
+    var el = $(id); return el ? String(el.value || '').trim().slice(0, 40) : '';
+  }
+  function syncDeptInputs() {
+    var v = appDept();
+    ['matDept', 'calDept'].forEach(function (id) {
+      var el = $(id); if (!el || el.dataset.touched === '1') return;
+      /* 只覆盖「仍为自动带出值」的输入框；用户手动改过后不再改写 */
+      if (!el.value || el.value === (el.dataset.auto || '')) {
+        el.value = v; el.dataset.auto = v;
+      }
+    });
+  }
   function sizeText(n) {
     n = Number(n) || 0;
     if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(2) + ' MB';
@@ -454,7 +474,7 @@
     if (my) {
       my.innerHTML = list.map(function (it) {
         return '<tr><td><b>' + esc(cut(it.name, 46)) + '</b><div class="cal-note">' + matParts(it) + '</div></td>' +
-          '<td>' + esc(it.from || '—') + '</td><td>' + sizeText(it.size) + '</td>' +
+          '<td>' + esc(it.from || '—') + '</td><td>' + esc(it.dept || '—') + '</td><td>' + sizeText(it.size) + '</td>' +
           '<td class="cal-time">' + fmt(it.createdAt) + '</td>' +
           '<td><button class="btn ghost sm" type="button" data-cal="matDownload" data-key="' + esc(it.key) +
           '" data-name="' + esc(it.name) + '">下载原包</button></td></tr>';
@@ -477,7 +497,7 @@
         return '<tr><td><input type="checkbox" class="calchk" data-cal="matSel" data-id="' + esc(it.id) + '"' +
           (M.sel[it.id] ? ' checked' : '') + '></td>' +
           '<td><b>' + esc(cut(it.name, 40)) + '</b><div class="cal-note">' + matParts(it) + '</div></td>' +
-          '<td>' + esc(it.from || '—') + '</td><td>' + sizeText(it.size) + '</td>' +
+          '<td>' + esc(it.from || '—') + '</td><td>' + esc(it.dept || '—') + '</td><td>' + sizeText(it.size) + '</td>' +
           '<td class="cal-time">' + fmt(it.createdAt) + '</td>' +
           '<td class="cal-ops"><button class="btn ghost sm" type="button" data-cal="matDownload" data-key="' + esc(it.key) +
           '" data-name="' + esc(it.name) + '">下载原包</button>' +
@@ -490,6 +510,7 @@
     if (sa) sa.checked = list.length > 0 && list.every(function (x) { return !!M.sel[x.id]; });
     var who = $('matCurrentUser');
     if (who) who.textContent = matUser() || '未登记（可在右上角「身份登记」后自动署名）';
+    syncDeptInputs();
   }
   function refreshMat(silent) {
     if (M.loading) return Promise.resolve();
@@ -540,7 +561,7 @@
         matProgress('正在做最终校验并归档…');
         return matApi({
           action: 'commit', uploadId: up, name: file.name, size: u8.length,
-          from: matUser(), clientId: cid()
+          from: matUser(), dept: inputDept('matDept'), clientId: cid()
         }).then(function () {
           matMsg('<b>✓ 上传成功</b><div>' + esc(file.name) + '（' + sizeText(u8.length) +
             '）已汇入后台，审核端可统一查看并做学期末批量导出。</div>', 'ok');
@@ -660,6 +681,10 @@
       t.textContent = masked ? '显示' : '隐藏';
     }
   });
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t && (t.id === 'matDept' || t.id === 'calDept')) t.dataset.touched = '1';
+  });
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.id === 'calFiles' && t.files && t.files.length) { onPick(t.files); t.value = ''; }
@@ -688,7 +713,7 @@
     count: function () { return S.items.length; },
     refresh: refresh
   };
-  function boot() { renderPicked(); refresh(true); bindMatDrop(); refreshMat(true); }
+  function boot() { renderPicked(); refresh(true); bindMatDrop(); syncDeptInputs(); refreshMat(true); }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
   } else { boot(); }

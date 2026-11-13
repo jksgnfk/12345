@@ -525,6 +525,10 @@ textarea.fin{min-height:84px;resize:vertical}
   .mat-check div{color:var(--text2);margin-top:4px}
   .mat-progress{margin-top:8px;font-size:13px;color:var(--blue)}
   .mat-who{margin-top:10px;font-size:12.5px;color:var(--text3)}
+  .mat-dept{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:8px}
+  .mat-dept label{font-size:13px;font-weight:600;color:var(--text2);white-space:nowrap}
+  .mat-dept .inp{height:36px;flex:1 1 220px;max-width:340px;font-size:14px}
+  .mat-dept-tip{font-size:12px;color:var(--text3);flex:1 1 100%}
   .mat-part{display:inline-block;margin:2px 6px 0 0;padding:1px 7px;border:1px solid var(--line);border-radius:10px;font-size:11px;color:var(--text2);background:var(--panel2)}
   @media(max-width:760px){
     .cal-grid{grid-template-columns:1fr}
@@ -672,7 +676,7 @@ textarea.fin{min-height:84px;resize:vertical}
   <section class="page" id="page-calsubmit" hidden>
     <section class="panel panel-pad mat-panel">
       <h2>学生会行事历配套材料收集 <span class="t-sub">/ 总压缩包上传</span></h2>
-      <p class="sub">多位活动负责人可把整理好的总压缩包<b>直接拖到下面</b>上传；手机端点「选择总压缩包」从手机文件里选即可。<b>上传即提交，无需填写任何信息</b>，系统自动记录当前身份与时间。</p>
+      <p class="sub">多位活动负责人可把整理好的总压缩包<b>直接拖到下面</b>上传；手机端点「选择总压缩包」从手机文件里选即可。<b>上传即提交，无需填写任何信息</b>，系统自动记录当前身份、时间与提交部门；「提交部门」会自动带出，可改也可留空。</p>
       <div class="mat-spec">
         <b>提交规范（系统自动校验，不符合会明确提示「上传失败」，且不会保存文件）</b>
         <div>只交 <b>1 个 .zip 总压缩包</b>，内部必须有且仅有 <b>3 个命名子压缩包</b>：</div>
@@ -690,6 +694,11 @@ textarea.fin{min-height:84px;resize:vertical}
       </div>
       <div class="mat-check" id="matCheckResult"></div>
       <div class="mat-progress" id="matProgress" hidden></div>
+      <div class="mat-dept">
+        <label for="matDept">提交部门（选填）</label>
+        <input class="inp" id="matDept" maxlength="40" placeholder="自动带出身份登记里的部门，可修改；留空记为「未填写」">
+        <span class="mat-dept-tip">会自动带出右上角「身份登记」中填写的部门，可改写；留空也能上传，清单里记为「未填写」。本项不影响「上传即提交」。</span>
+      </div>
       <div class="mat-who">当前提交身份：<b id="matCurrentUser">—</b>　（不填写也能上传，会记为「未登记」）</div>
     </section>
     <section class="panel" style="margin-top:14px">
@@ -700,7 +709,7 @@ textarea.fin{min-height:84px;resize:vertical}
         <button class="btn ghost sm" type="button" data-cal="matRefresh">刷新</button>
       </div>
       <div class="table-wrap"><table class="tbl"><thead><tr>
-        <th>总压缩包 / 内部三个命名子包</th><th>提交人</th><th>大小</th><th>时间</th><th>操作</th>
+        <th>总压缩包 / 内部三个命名子包</th><th>提交人</th><th>提交部门</th><th>大小</th><th>时间</th><th>操作</th>
       </tr></thead><tbody id="matMyList"></tbody></table></div>
       <div class="empty" id="matMyEmpty" hidden>还没有人上传配套材料</div>
     </section>
@@ -713,6 +722,7 @@ textarea.fin{min-height:84px;resize:vertical}
         <div class="cal-field"><label for="calReason">事由 *</label><textarea class="inp cal-ta" id="calReason" maxlength="500" placeholder="例如：11 月书院活动场地申请"></textarea></div>
         <div class="cal-field"><label for="calNeed">需要 *</label><textarea class="inp cal-ta" id="calNeed" maxlength="1000" placeholder="例如：需要借用报告厅、投影设备与两名志愿者"></textarea></div>
         <div class="cal-field"><label for="calFrom">提交人</label><input class="inp" id="calFrom" maxlength="40" placeholder="留空则记为未登记"></div>
+        <div class="cal-field"><label for="calDept">提交部门（选填）</label><input class="inp" id="calDept" maxlength="40" placeholder="自动带出身份登记里的部门，可修改"></div>
         <div class="cal-field"><label>附件（图片 / 文件，可多选）</label>
           <div><label class="btn ghost file-btn">选择附件<input type="file" id="calFiles" multiple hidden></label></div>
         </div>
@@ -732,7 +742,7 @@ textarea.fin{min-height:84px;resize:vertical}
         <button class="btn primary sm" type="button" data-cal="exportSel">导出所选</button>
       </div>
       <div class="table-wrap"><table class="tbl"><thead><tr>
-        <th></th><th>事由 / 需要</th><th>提交人</th><th>状态</th><th>附件</th><th>驳回理由</th><th>时间</th>
+        <th></th><th>事由 / 需要</th><th>提交人</th><th>提交部门</th><th>状态</th><th>附件</th><th>驳回理由</th><th>时间</th>
       </tr></thead><tbody id="calMyList"></tbody></table></div>
       <div class="empty" id="calMyEmpty" hidden>暂无行事历项目</div>
     </section>
@@ -762,10 +772,10 @@ textarea.fin{min-height:84px;resize:vertical}
         <section class="stats" id="matStats"></section>
         <div class="table-wrap"><table class="tbl"><thead><tr>
           <th style="width:38px"><label class="cal-all"><input type="checkbox" id="matAuditSelAll"></label></th>
-          <th>总压缩包 / 内部三个命名子包</th><th>提交人</th><th>大小</th><th>时间</th><th class="c-act">操作</th>
+          <th>总压缩包 / 内部三个命名子包</th><th>提交人</th><th>提交部门</th><th>大小</th><th>时间</th><th class="c-act">操作</th>
         </tr></thead><tbody id="matAuditList"></tbody></table></div>
         <div class="empty" id="matAuditEmpty" hidden>暂无已收集的材料</div>
-        <p class="hint" style="margin-top:10px">导出前服务端会逐份重算 SHA-256 与 CRC 并与上传记录比对，<b>任一不一致即中止导出</b>，避免产出残缺压缩包。导出包按「序号_提交人」分文件夹，内含负责人上传时的原始总包字节，并附导出清单与提交规范说明；默认保存到桌面。</p>
+        <p class="hint" style="margin-top:10px">导出前服务端会逐份重算 SHA-256 与 CRC 并与上传记录比对，<b>任一不一致即中止导出</b>，避免产出残缺压缩包。导出包按「序号_提交部门_提交人」分文件夹（未填部门时为「序号_提交人」），内含负责人上传时的原始总包字节，并附导出清单（含每份材料的提交部门）与提交规范说明；默认保存到桌面。</p>
       </section>
       <section class="stats" id="calStats"></section>
       <section class="panel">
@@ -783,7 +793,7 @@ textarea.fin{min-height:84px;resize:vertical}
           <button class="btn ghost sm" type="button" data-cal="logout">退出角色</button>
         </div>
         <div class="table-wrap"><table class="tbl"><thead><tr>
-          <th></th><th>事由 / 需要</th><th>提交人</th><th>状态</th><th>附件</th><th>驳回理由</th><th>时间</th><th class="c-act">操作</th>
+          <th></th><th>事由 / 需要</th><th>提交人</th><th>提交部门</th><th>状态</th><th>附件</th><th>驳回理由</th><th>时间</th><th class="c-act">操作</th>
         </tr></thead><tbody id="calAuditList"></tbody></table></div>
         <div class="empty" id="calAuditEmpty" hidden>没有符合条件的项目</div>
       </section>
