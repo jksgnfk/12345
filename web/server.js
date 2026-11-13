@@ -55,6 +55,19 @@ var ADMIN_COOKIE = 'cy_admin';
 var ADMIN_TTL = 12 * 3600 * 1000;              // 会话有效期 12 小时
 var ADMIN_TOMB_MAX = 1000;                     // 公屏删除墓碑保留上限
 var adminTokens = Object.create(null);
+/* ---------- 学生会行事历配套材料（第三个独立数据域） ----------
+ * 与 state.json 报销数据、calendar.json 行事历审批项目、world.json 公屏全部隔离。
+ * 上传采用分片追加 + 原样落盘：服务端不重新压缩、不改写任何一个字节，
+ * 学期末批量导出时按原始字节流出，保证文件完整。 */
+var PKG = require('./pkgcheck.js');
+var CAL_MAT_FILE = path.join(DATA_DIR, 'calendar-materials.json');
+var CAL_MAT_DIR = path.join(DATA_DIR, 'calendar-materials');
+var CAL_MAT_PART_DIR = path.join(DATA_DIR, 'calendar-materials-parts');
+var CAL_MAT_KEY_RE = /^cm[A-Za-z0-9_-]{1,68}$/;
+var CAL_MAT_UP_RE = /^up[A-Za-z0-9_-]{1,68}$/;
+var CAL_MAT_PART_MAX = 1024 * 1024;              // 单分片原始字节 1 MB（base64 后约 1.33 MB）
+var CAL_MAT_FILE_MAX = 300 * 1024 * 1024;        // 单个总压缩包上限 300 MB
+var CAL_MAT_ITEM_MAX = 2000;
 var PERMANENT_ROOM = '0000';
 var ROOM_TTL = 6 * 3600 * 1000;      // 6 小时无活动自动释放号码
 var ROOM_MSG_MAX = 200;               // 每个房间保留的最新消息数
@@ -516,6 +529,264 @@ function calData() {
 function calFind(d, id) {
   return d.items.filter(function (x) { return x && String(x.id) === String(id); })[0];
 }
+/* ============================================================
+ * 学生会行事历配套材料：分片上传 → 规范校验 → 原样落盘 → 汇总 / 批量导出
+ * 权限：list / chunk / commit / abort 对所有负责人开放；
+ *       remove / exportAll 需行事历审核密钥或管理员会话。
+ * ============================================================ */
+var CRC_TABLE = (function () {
+  var t = new Array(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crcUpdate(crc, buf) {
+  for (var i = 0; i < buf.length; i++) crc = CRC_TABLE[(crc ^ buf[i]) & 0xFF] ^ (crc >>> 8);
+  return crc >>> 0;
+}
+function crcBuf(buf) { return (crcUpdate(0xFFFFFFFF, buf) ^ 0xFFFFFFFF) >>> 0; }
+function zipLocalHead(nameBuf, crc, size) {
+  var b = Buffer.alloc(30 + nameBuf.length);
+  b.writeUInt32LE(0x04034b50, 0); b.writeUInt16LE(20, 4); b.writeUInt16LE(0x0800, 6);
+  b.writeUInt32LE(crc >>> 0, 14); b.writeUInt32LE(size >>> 0, 18); b.writeUInt32LE(size >>> 0, 22);
+  b.writeUInt16LE(nameBuf.length, 26); nameBuf.copy(b, 30);
+  return b;
+}
+function zipCentralHead(nameBuf, crc, size, offset) {
+  var b = Buffer.alloc(46 + nameBuf.length);
+  b.writeUInt32LE(0x02014b50, 0); b.writeUInt16LE(20, 4); b.writeUInt16LE(20, 6);
+  b.writeUInt16LE(0x0800, 8);
+  b.writeUInt32LE(crc >>> 0, 16); b.writeUInt32LE(size >>> 0, 20); b.writeUInt32LE(size >>> 0, 24);
+  b.writeUInt16LE(nameBuf.length, 28);
+  b.writeUInt32LE(offset >>> 0, 42); nameBuf.copy(b, 46);
+  return b;
+}
+function zipEnd(count, cdSize, cdStart) {
+  var b = Buffer.alloc(22);
+  b.writeUInt32LE(0x06054b50, 0);
+  b.writeUInt16LE(count, 8); b.writeUInt16LE(count, 10);
+  b.writeUInt32LE(cdSize >>> 0, 12); b.writeUInt32LE(cdStart >>> 0, 16);
+  return b;
+}
+function calMatData() {
+  var j = readJson(CAL_MAT_FILE, { rev: 0, items: [] });
+  return { rev: num(j && j.rev), items: (j && Array.isArray(j.items)) ? j.items : [] };
+}
+function calMatAllowed(req, key) { return adminOk(req) || calOk(key); }
+function calMatSafe(v, n) {
+  return String(v == null ? '' : v).replace(/[\\/:*?"<>|\r\n\t]/g, '_').replace(/^\.+/, '').slice(0, n || 60) || '未命名';
+}
+function calMatFilePath(key) { return path.join(CAL_MAT_DIR, key + '.bin'); }
+function calMatPartPath(up) { return path.join(CAL_MAT_PART_DIR, up + '.part'); }
+function calMatMetaPath(up) { return path.join(CAL_MAT_PART_DIR, up + '.json'); }
+function calMatClean(up) {
+  [calMatPartPath(up), calMatMetaPath(up)].forEach(function (p) {
+    try { fs.unlinkSync(p); } catch (e) { }
+  });
+}
+function calMatStamp(t) {
+  var d = new Date(Number(t) || Date.now());
+  function p(n) { return n < 10 ? '0' + n : String(n); }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+/* 学期末批量导出：先在预检阶段逐份重算 CRC 与 SHA-256，
+ * 全部与上传时记录一致才开始写 ZIP，绝不产出残缺包。 */
+async function calMatExport(res, items) {
+  if (!items.length) return json(res, 409, { ok: false, msg: '暂无已收集的配套材料，无法导出' });
+  var root = '行事历配套材料_学期末导出/';
+  var entries = [], lines = [], bad = [];
+  lines.push('宸阳书院PRTS · 学生会行事历配套材料 · 学期末批量导出');
+  lines.push('导出时间：' + calMatStamp(Date.now()) + '    共 ' + items.length + ' 份总压缩包');
+  lines.push('说明：下列文件均为负责人上传时的原始字节，未经重新压缩或改写。');
+  lines.push('规范：' + PKG.describe());
+  lines.push('');
+  lines.push('────────────────────────────────────────────');
+
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i] || {}, key = String(it.key || '');
+    if (!CAL_MAT_KEY_RE.test(key)) { bad.push('第 ' + (i + 1) + ' 份记录的文件标识不合法'); continue; }
+    var file = calMatFilePath(key), st;
+    try { st = fs.statSync(file); }
+    catch (e) { bad.push('第 ' + (i + 1) + ' 份「' + (it.name || '') + '」的文件本体缺失'); continue; }
+    if (st.size !== num(it.size)) {
+      bad.push('第 ' + (i + 1) + ' 份「' + (it.name || '') + '」大小与记录不符（记录 ' + it.size + ' / 实际 ' + st.size + '）');
+      continue;
+    }
+    var crc = 0xFFFFFFFF, hash = crypto.createHash('sha256'), read = 0;
+    try {
+      for await (var chunk of fs.createReadStream(file, { highWaterMark: 256 * 1024 })) {
+        crc = crcUpdate(crc, chunk); hash.update(chunk); read += chunk.length;
+      }
+    } catch (e) { bad.push('第 ' + (i + 1) + ' 份「' + (it.name || '') + '」读取失败'); continue; }
+    crc = (crc ^ 0xFFFFFFFF) >>> 0;
+    var sha = hash.digest('hex');
+    if (read !== st.size) { bad.push('第 ' + (i + 1) + ' 份「' + (it.name || '') + '」读取长度不足'); continue; }
+    if (it.sha256 && sha !== it.sha256) {
+      bad.push('第 ' + (i + 1) + ' 份「' + (it.name || '') + '」校验值不匹配（文件可能已损坏）');
+      continue;
+    }
+    var idx = (i + 1) < 10 ? '0' + (i + 1) : String(i + 1);
+    var folder = root + idx + '_' + calMatSafe(it.from || '未登记', 32) + '_' + calMatSafe(it.id || key, 24) + '/';
+    var outName = folder + calMatSafe(it.name || '活动材料.zip', 120);
+    entries.push({ name: folder, data: Buffer.alloc(0), size: 0, crc: 0 });
+    entries.push({ name: outName, file: file, size: st.size, crc: crc });
+    lines.push(idx + '. 提交人：' + (it.from || '未登记'));
+    lines.push('   原文件名：' + (it.name || ''));
+    lines.push('   大小：' + st.size + ' 字节    SHA-256：' + sha);
+    lines.push('   上传时间：' + calMatStamp(it.createdAt));
+    lines.push('   总包内三个命名子包：' + (it.parts || []).map(function (p) { return p.name; }).join(' / '));
+    lines.push('   导出位置：' + outName);
+    lines.push('');
+  }
+  if (bad.length) {
+    return json(res, 409, { ok: false, msg: '导出已中止（避免产出不完整压缩包）：' + bad.slice(0, 5).join('；') });
+  }
+  var manifest = Buffer.from(lines.join('\r\n'), 'utf8');
+  var readme = Buffer.from([
+    '学生会行事历配套材料 · 提交规范', '',
+    PKG.describe(), '',
+    '本导出包内每个文件夹对应一位活动负责人上传的 1 份总压缩包，',
+    '文件为上传时的原始字节，可直接解压使用；清单中附有 SHA-256 供核对完整性。',
+    '本数据域与报销单据、行事历审批项目完全独立，互不影响。'
+  ].join('\r\n'), 'utf8');
+  var all = [{ name: root, data: Buffer.alloc(0), size: 0, crc: 0 },
+    { name: root + '导出清单.txt', data: manifest, size: manifest.length, crc: crcBuf(manifest) },
+    { name: root + '提交规范说明.txt', data: readme, size: readme.length, crc: crcBuf(readme) }].concat(entries);
+
+  var d = new Date(), mm = d.getMonth() + 1, dd = d.getDate();
+  var fname = '行事历配套材料_学期末_' + d.getFullYear() + (mm < 10 ? '0' + mm : mm) + (dd < 10 ? '0' + dd : dd) + '_' + items.length + '份.zip';
+  res.writeHead(200, {
+    'Content-Type': 'application/zip',
+    'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(fname),
+    'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*'
+  });
+  var off = 0, cd = [];
+  for (var n = 0; n < all.length; n++) {
+    var e = all[n], nb = Buffer.from(e.name, 'utf8'), start = off;
+    res.write(zipLocalHead(nb, e.crc, e.size)); off += 30 + nb.length;
+    if (e.data) { res.write(e.data); off += e.data.length; }
+    else if (e.file) {
+      try {
+        for await (var part of fs.createReadStream(e.file, { highWaterMark: 256 * 1024 })) {
+          if (!res.write(part)) await new Promise(function (r) { res.once('drain', r); });
+        }
+      } catch (err) { res.end(); return; }
+      off += e.size;
+    }
+    cd.push(zipCentralHead(nb, e.crc, e.size, start));
+  }
+  var cdSize = 0;
+  for (var c = 0; c < cd.length; c++) { res.write(cd[c]); cdSize += cd[c].length; }
+  res.write(zipEnd(cd.length, cdSize, off));
+  res.end();
+}
+
+function handleCalendarMaterial(body, res, req) {
+  var action = String((body && body.action) || '');
+  var now = Date.now();
+
+  if (action === 'list') {
+    var d0 = calMatData();
+    return json(res, 200, { ok: true, rev: d0.rev, items: d0.items });
+  }
+  if (action === 'chunk') {
+    var up = String((body && body.uploadId) || '');
+    if (!CAL_MAT_UP_RE.test(up)) return json(res, 400, { ok: false, msg: '非法上传标识' });
+    var idx = num(body && body.index);
+    var raw;
+    try { raw = Buffer.from(String((body && body.data) || ''), 'base64'); }
+    catch (e) { return json(res, 400, { ok: false, msg: '分片数据解码失败' }); }
+    if (!raw.length || raw.length > CAL_MAT_PART_MAX) return json(res, 400, { ok: false, msg: '分片大小不合法' });
+    try { fs.mkdirSync(CAL_MAT_PART_DIR, { recursive: true }); }
+    catch (e) { return json(res, 500, { ok: false, msg: '创建上传目录失败' }); }
+    var meta = readJson(calMatMetaPath(up), { next: 0, size: 0, createdAt: now });
+    if (num(meta.next) !== idx) return json(res, 409, { ok: false, msg: '分片序号不连续，请重新上传' });
+    if (num(meta.size) + raw.length > CAL_MAT_FILE_MAX) {
+      calMatClean(up);
+      return json(res, 400, { ok: false, msg: '总压缩包超过 300 MB 上限' });
+    }
+    try { fs.appendFileSync(calMatPartPath(up), raw); }
+    catch (e) { return json(res, 500, { ok: false, msg: '分片写入失败' }); }
+    meta.next = idx + 1; meta.size = num(meta.size) + raw.length; meta.createdAt = now;
+    try { writeJson(calMatMetaPath(up), meta); }
+    catch (e) { calMatClean(up); return json(res, 500, { ok: false, msg: '分片状态写入失败' }); }
+    return json(res, 200, { ok: true, next: meta.next, size: meta.size });
+  }
+  if (action === 'abort') {
+    var ab = String((body && body.uploadId) || '');
+    if (CAL_MAT_UP_RE.test(ab)) calMatClean(ab);
+    return json(res, 200, { ok: true });
+  }
+  if (action === 'commit') {
+    var cid = String((body && body.uploadId) || '');
+    if (!CAL_MAT_UP_RE.test(cid)) return json(res, 400, { ok: false, msg: '非法上传标识' });
+    var mt = readJson(calMatMetaPath(cid), null);
+    if (!mt || num(mt.next) < 1) return json(res, 409, { ok: false, msg: '上传数据不完整，请重新上传' });
+    var name = String((body && body.name) || '').slice(0, 160);
+    var full;
+    try { full = fs.readFileSync(calMatPartPath(cid)); }
+    catch (e) { calMatClean(cid); return json(res, 409, { ok: false, msg: '上传数据已丢失，请重新上传' }); }
+    if (full.length !== num(body && body.size) || full.length !== num(mt.size)) {
+      calMatClean(cid);
+      return json(res, 400, { ok: false, msg: '文件长度与上传记录不一致，请重新上传' });
+    }
+    return PKG.validate(full, name).then(function (v) {
+      if (!v.ok) { calMatClean(cid); return json(res, 400, { ok: false, msg: v.msg }); }
+      var key = 'cm' + now.toString(36) + crypto.randomBytes(4).toString('hex');
+      try {
+        fs.mkdirSync(CAL_MAT_DIR, { recursive: true });
+        fs.renameSync(calMatPartPath(cid), calMatFilePath(key));
+      } catch (e) { calMatClean(cid); return json(res, 500, { ok: false, msg: '材料落盘失败' }); }
+      var d = calMatData();
+      var item = {
+        id: 'CM' + now.toString(36) + Math.random().toString(36).slice(2, 8),
+        key: key, name: name, size: full.length,
+        from: String((body && body.from) || '').trim().slice(0, 40) || '未登记',
+        cid: String((body && body.clientId) || '').slice(0, 40),
+        parts: v.parts, sha256: crypto.createHash('sha256').update(full).digest('hex'),
+        createdAt: now
+      };
+      d.items.push(item);
+      if (d.items.length > CAL_MAT_ITEM_MAX) d.items = d.items.slice(-CAL_MAT_ITEM_MAX);
+      d.rev += 1;
+      try { writeJson(CAL_MAT_FILE, d); }
+      catch (e) { return json(res, 500, { ok: false, msg: '汇总数据写入失败' }); }
+      try { fs.unlinkSync(calMatMetaPath(cid)); } catch (e) { }
+      return json(res, 200, { ok: true, rev: d.rev, item: item });
+    }).catch(function (e) {
+      calMatClean(cid);
+      return json(res, 500, { ok: false, msg: '材料校验异常：' + (e && e.message) });
+    });
+  }
+  if (action === 'remove') {
+    if (!calMatAllowed(req, body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
+    var ids = Array.isArray(body && body.ids) ? body.ids.map(String) : [];
+    if (!ids.length) return json(res, 400, { ok: false, msg: '未指定要删除的材料' });
+    var d2 = calMatData(), removed = 0, gone = [];
+    d2.items = d2.items.filter(function (it) {
+      if (ids.indexOf(String(it.id)) < 0) return true;
+      if (CAL_MAT_KEY_RE.test(String(it.key))) gone.push(it.key);
+      removed++; return false;
+    });
+    if (!removed) return json(res, 404, { ok: false, msg: '没有找到对应的材料' });
+    d2.rev += 1;
+    try { writeJson(CAL_MAT_FILE, d2); }
+    catch (e) { return json(res, 500, { ok: false, msg: '删除结果写入失败' }); }
+    gone.forEach(function (k) { try { fs.unlinkSync(calMatFilePath(k)); } catch (e) { } });
+    return json(res, 200, { ok: true, rev: d2.rev, removed: removed });
+  }
+  if (action === 'exportAll') {
+    if (!calMatAllowed(req, body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
+    return calMatExport(res, calMatData().items);
+  }
+  return json(res, 400, { ok: false, msg: '未知配套材料操作' });
+}
+
 function handleCalendar(body, res, req) {
   var action = String((body && body.action) || '');
   var d = calData(), now = Date.now();
@@ -755,6 +1026,37 @@ var server = http.createServer(function (req, res) {
         if (cq.dl) head['Content-Disposition'] = 'attachment';
         res.writeHead(200, head);
         res.end(buf);
+      });
+    }
+    /* 学生会行事历配套材料：单份原文件取回（独立目录，绝不复用报销材料目录） */
+    if (pathname === '/api/calendar/material/file' && req.method === 'GET') {
+      var mq = {};
+      try { mq = urlLib.parse(req.url, true).query || {}; } catch (e) { mq = {}; }
+      var mk = String(mq.key || '');
+      if (!CAL_MAT_KEY_RE.test(mk)) return json(res, 400, { ok: false, msg: '非法材料 key' });
+      return fs.readFile(calMatFilePath(mk), function (err, buf) {
+        if (err) return json(res, 404, { ok: false, msg: '材料不存在' });
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Length': buf.length,
+          'Content-Disposition': 'attachment',
+          'Cache-Control': 'no-store',
+          'Access-Control-Allow-Origin': '*'
+        });
+        res.end(buf);
+      });
+    }
+    /* 学生会行事历配套材料：分片上传 / 规范校验 / 汇总 / 学期末批量导出
+     * exportAll 返回二进制 ZIP，其余返回 JSON。 */
+    if (pathname === '/api/calendar/material' && req.method === 'POST') {
+      return readBody(req, function (err, mbody) {
+        if (err) return json(res, 400, { ok: false, msg: err.message });
+        Promise.resolve().then(function () { return handleCalendarMaterial(mbody, res, req); })
+          .catch(function (e) {
+            /* 批量导出是流式响应：一旦开始写 ZIP 就不能再改 HTTP 头 */
+            if (res.headersSent) { try { res.end(); } catch (x) { } return; }
+            return json(res, 500, { ok: false, msg: '配套材料服务异常：' + e.message });
+          });
       });
     }
     if (pathname === '/api/calendar' && req.method === 'POST') {
