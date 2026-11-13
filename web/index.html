@@ -405,6 +405,8 @@ textarea.fin{min-height:84px;resize:vertical}
 .wm-body{max-width:min(72%,560px);min-width:0}
 .wm-meta{display:flex;gap:8px;align-items:baseline;margin-bottom:4px;font-size:11px;color:var(--text3)}
 .wm-meta span{font-weight:600;color:var(--text2)}
+.wm-del{border:none;background:transparent;color:var(--text3);font-size:11px;cursor:pointer;padding:0 4px;opacity:.7}
+.wm-del:hover{color:var(--red);opacity:1;text-decoration:underline}
 .wm-row.me .wm-meta{flex-direction:row-reverse}
 .wm-bubble{background:var(--panel);border:1px solid var(--line);border-radius:4px 10px 10px 10px;padding:9px 12px;
   box-shadow:var(--shadow);word-break:break-word}
@@ -526,6 +528,7 @@ textarea.fin{min-height:84px;resize:vertical}
     <div class="hdr-actions">
       <span class="badge" id="roleBadge">游客</span>
       <button class="btn ghost sm" id="userBtn" data-act="loginOpen">身份登记</button>
+      <button class="btn ghost sm" id="adminBtn" data-act="adminOpen">管理员登录</button>
       <button class="btn ghost sm" id="themeBtn" data-act="theme">切换浅色</button>
     </div>
   </header>
@@ -883,6 +886,7 @@ textarea.fin{min-height:84px;resize:vertical}
         </div>
         <div class="spacer"></div>
         <span class="badge" id="worldOnline">连接中…</span>
+        <span class="badge ok" id="worldAdminHint" hidden>管理员 · 可删除消息</span>
         <span class="t-sub" id="worldCount">0 条消息</span>
       </div>
       <div class="world-msgs" id="worldMsgs"></div>
@@ -957,6 +961,7 @@ textarea.fin{min-height:84px;resize:vertical}
           <summary>60 秒快速上手（不想看全文也能用）</summary>
           <ol>
             <li>右上角点「身份登记」，手动填写姓名 / 书院 / 部门（网页不获取任何微信资料）。</li>
+          <li>管理员请点旁边的「管理员登录」，需<b>名称与密钥同时正确</b>；登录后可删除世界公屏消息并直接使用所有受限功能，凭据由管理员本人掌握、不在网页中明文显示。</li>
             <li>「报销提交端」填写事由与金额，把发票等材料拖进批量导入区（最多 30 份），点提交。</li>
             <li>「我的进度」查看流转阶段与被退回原因；报销审核在「报销审核端」，行事历另有「行事历提交 / 行事历审核」，通知看「公告」。</li>
             <li>「设置 → 下载位置」点「设为桌面」，以后导出的文件直接保存到桌面。</li>

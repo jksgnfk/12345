@@ -9,7 +9,7 @@
   var Z = (typeof window !== 'undefined' && window.CyZip) || {};
   var MAX_FILES = 30, MAX_ONE = 15 * 1024 * 1024, POLL_MS = 6000;
   var S = {
-    items: [], rev: 0, tab: '', unlocked: false, key: '', cid: '',
+    items: [], rev: 0, tab: '', unlocked: false, key: '', cid: '', admin: false,
     picked: [], sel: {}, filter: 'all', rejectId: '', busy: false,
     timer: null, loading: false
   };
@@ -264,6 +264,20 @@
     if (l) l.hidden = false; if (b) b.hidden = true;
     toast('已退出行事历审核端');
   }
+  /* 管理员会话：自动解锁审核端，操作由服务端会话放行，无需持有行事历密钥 */
+  function setAdmin(on) {
+    S.admin = !!on;
+    var l = $('calLock'), b = $('calBody');
+    if (S.admin) {
+      S.unlocked = true; S.key = '';
+      if (l) l.hidden = true; if (b) b.hidden = false;
+      refresh(true);
+    } else if (!S.key) {
+      S.unlocked = false;
+      if (l) l.hidden = false; if (b) b.hidden = true;
+    }
+  }
+
   function needKey() {
     if (!S.unlocked) { toast('请先解锁行事历审核端'); return false; }
     return true;
@@ -424,6 +438,7 @@
   });
 
   window.CyCalendar = {
+    setAdmin: setAdmin,
     setActive: function (tab) {
       S.tab = tab;
       if (tab === 'calsubmit' || tab === 'calaudit') { refresh(true); startPoll(); }

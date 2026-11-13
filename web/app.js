@@ -141,8 +141,8 @@
   function uid(p) { return (p || 'f') + Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
   function sleep0() { return new Promise(function (r) { setTimeout(r, 0); }); }
   function roleLabel(r) { return r === 'admin' ? '最高管理' : (r === 'audit' ? '审核员' : '审核员'); }
-  function isAdmin() { return state.role === 'admin'; }
-  function isAuditor() { return state.role === 'admin' || state.role === 'audit'; }
+  function isAdmin() { return state.role === 'admin' || adminOn; }
+  function isAuditor() { return state.role === 'admin' || state.role === 'audit' || adminOn; }
 
   var toastTimer = null;
   function toast(msg) {
@@ -419,6 +419,7 @@
 
   /* ---------- 状态与持久化 ---------- */
   var state = { records: [], announcements: [], tombs: {}, user: null, role: null, lastRead: 0 };
+  var adminOn = false, adminName = '';   // 管理员登录态：由服务端 HttpOnly 会话凭证确认，本机只缓存显示状态
   var selected = new Set(), currentId = null, currentTab = 'work', formFiles = {};
   var pgDone = 0, pgTotal = 1, _modalYes = null;
   var _lastIds = { records: null, announcements: null };
@@ -665,10 +666,13 @@
   }
   function renderHeader() {
     var b = $('roleBadge');
-    if (isAdmin()) { b.textContent = '最高管理'; b.className = 'badge ok'; }
+    if (adminOn) { b.textContent = '管理员 · ' + adminName; b.className = 'badge ok'; }
+    else if (isAdmin()) { b.textContent = '最高管理'; b.className = 'badge ok'; }
     else if (state.role === 'audit') { b.textContent = '审核员'; b.className = 'badge info'; }
     else { b.textContent = state.user ? '已登记' : '游客'; b.className = 'badge'; }
     $('userBtn').textContent = state.user ? (state.user.username + ' · 切换') : '身份登记';
+    var ab = $('adminBtn');
+    if (ab) ab.textContent = adminOn ? (adminName + ' · 退出管理') : '管理员登录';
   }
   function unreadCount() {
     var lr = state.lastRead || 0;
@@ -836,7 +840,10 @@
       if ($(k)) $(k).hidden = k !== id;
     });
   }
-  function serviceUnlockOpen() { if ($('svcKey')) $('svcKey').value = ''; svcView('serviceUnlockView'); }
+  function serviceUnlockOpen() {
+    if (adminOn) return serviceUnlock();   // 管理员由服务端会话放行，无需客服密钥
+    if ($('svcKey')) $('svcKey').value = ''; svcView('serviceUnlockView');
+  }
   function serviceLogout() {
     service.on = false; service.key = ''; service.items = [];
     svcView('serviceUserView'); renderService();
@@ -848,7 +855,7 @@
   function serviceUnlock() {
     if (!online.enabled) { toast('客服端需在在线共享链接下使用'); return; }
     var key = (($('svcKey').value || '').trim());
-    if (!key) { toast('请输入客服密钥'); return; }
+    if (!key && !adminOn) { toast('请输入客服密钥'); return; }
     service.key = key;
     return feedbackLoad().then(function () {
       service.on = true; $('svcKey').value = '';
@@ -1277,6 +1284,48 @@
     $('modalMask').hidden = true; $('modal').hidden = true;
     $('modal').classList.remove('wide'); _modalYes = null;
   }
+  /* ---------- 管理员专属登录：名称 + 密钥双重校验，凭据只在服务端比对摘要 ---------- */
+  function adminApi(body) { return apiPostTo('./api/admin', body); }
+  function adminOnNow() { return adminOn; }
+  function applyAdminUI() {
+    if (window.CyWorld && window.CyWorld.setAdmin) window.CyWorld.setAdmin(adminOn);
+    if (window.CyCalendar && window.CyCalendar.setAdmin) window.CyCalendar.setAdmin(adminOn);
+    renderAll();
+  }
+  function adminOpen() {
+    if (adminOn) { adminLogout(); return; }
+    $('modalTitle').textContent = '管理员登录';
+    $('modalBody').innerHTML =
+      '<p class="hint">专属入口：<b>管理员名称与密钥必须同时正确</b>才可登录。登录后拥有全部功能的最高权限（报销审核、全部历史、公告、项目删除、行事历审核、客服端），并可在世界公屏删除任意消息。登录状态仅对当前浏览器有效，不写入共享数据、不参与任何导出。</p>' +
+      '<div class="frow"><label class="req">管理员名称</label><input class="fin" id="admName" maxlength="40" autocomplete="off" placeholder="请输入管理员名称"></div>' +
+      '<div class="frow"><label class="req">管理员密钥</label><div style="display:flex;gap:8px;align-items:center">' +
+      '<input class="inp secret" id="admKey" type="text" autocomplete="off" inputmode="text" placeholder="请输入管理员密钥" style="flex:1;min-width:160px">' +
+      '<button class="btn ghost sm" type="button" data-act="toggleSecret" data-for="admKey">显示</button></div></div>';
+    $('modalFoot').innerHTML = '<button class="btn ghost" data-act="modalClose">取消</button>' +
+      '<button class="btn primary" data-act="adminLogin">登录</button>';
+    openModal();
+  }
+  function adminLogin() {
+    var name = (($('admName') || {}).value || '').trim();
+    var key = (($('admKey') || {}).value || '').trim();
+    if (!name || !key) { toast('请填写管理员名称与密钥'); return; }
+    adminApi({ action: 'login', name: name, key: key }).then(function (j) {
+      adminOn = true; adminName = j.name || '管理员';
+      closeModal(); applyAdminUI(); toast('管理员登录成功：' + adminName);
+    }).catch(function (e) { toast('登录失败：' + (e && e.message ? e.message : '名称或密钥不正确')); });
+  }
+  function adminLogout() {
+    adminApi({ action: 'logout' }).catch(function () { }).then(function () {
+      adminOn = false; adminName = ''; applyAdminUI(); toast('已退出管理员');
+    });
+  }
+  function adminStatus() {
+    return adminApi({ action: 'status' }).then(function (j) {
+      adminOn = !!j.admin; adminName = adminOn ? (j.name || '管理员') : '';
+      applyAdminUI();
+    }).catch(function () { adminOn = false; adminName = ''; applyAdminUI(); });
+  }
+
   function confirmDialog(title, text, onYes) {
     _modalYes = onYes;
     $('modalTitle').textContent = title;
@@ -1538,7 +1587,7 @@
     var txt = ($('rejText').value || '').trim();
     if (!txt) { toast('请填写退回原因'); return; }
     r.rejected = true; r.stage = 0;
-    r.rejectReason = txt; r.rejectAt = Date.now(); r.rejectBy = roleLabel(state.role);
+    r.rejectReason = txt; r.rejectAt = Date.now(); r.rejectBy = roleLabel(isAdmin() ? 'admin' : state.role);
     r.rejectLog = r.rejectLog || [];
     r.rejectLog.push({ reason: txt, by: r.rejectBy, at: r.rejectAt });
     r.updatedAt = Date.now();
@@ -2072,6 +2121,8 @@
    * 纯本地模块（壁纸、世界公屏、说明书等）只调用这两个函数，
    * 不接触共享 state / 在线同步接口。 */
   window.CyToast = toast;
+  window.CyConfirm = confirmDialog;
+  window.CyAdmin = { isAdmin: adminOnNow, name: function () { return adminName; } };
   window.CyAppDownload = function (bytes, name, mime) {
     prepareDownloadDir();
     download(bytes, name, mime);
@@ -2105,6 +2156,8 @@
         case 'loginOpen': openLogin(); break;
         case 'privacyLink': e.preventDefault(); openPrivacy(); break;
         case 'loginSubmit': loginSubmit(); break;
+        case 'adminOpen': adminOpen(); break;
+        case 'adminLogin': adminLogin(); break;
         case 'logout': logout(); break;
         case 'modalClose': closeModal(); break;
         case 'modalOk': { var f = _modalYes; closeModal(); if (f) f(); break; }
@@ -2239,6 +2292,7 @@
       renderAll();
       switchTab('work');
       initOnlineShare();
+      adminStatus();   // 依据服务端 HttpOnly 会话恢复管理员态（每次刷新重新确认）
       try {
         if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
           navigator.serviceWorker.register('./sw.js').catch(function () { });

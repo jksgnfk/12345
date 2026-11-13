@@ -21,6 +21,7 @@
   ];
 
   var active = false, msgs = [], seq = 0, timer = null, busy = false, first = true;
+  var adminOn = false;   // 由主页面依据服务端会话设置；删除按钮与请求权限均以此为准
   var cid = '';
 
   function $(id) { return document.getElementById(id); }
@@ -57,6 +58,9 @@
     return v;
   }
   function who() {
+    if (adminOn && window.CyAdmin && window.CyAdmin.name && window.CyAdmin.name()) {
+      return String(window.CyAdmin.name()).slice(0, 40);
+    }
     try {
       var s = JSON.parse(localStorage.getItem('cy_web_v2_state') || '{}');
       var u = s && s.user;
@@ -114,9 +118,11 @@
     box.innerHTML = msgs.length ? msgs.map(function (m) {
       var me = m.cid && m.cid === cid;
       var nm = esc(m.from || '游客');
+      var del = adminOn ? '<button type="button" class="wm-del" data-world="del" data-seq="' +
+        num(m.seq) + '" title="删除这条消息">删除</button>' : '';
       return '<div class="wm-row ' + (me ? 'me' : 'other') + '">' +
         '<div class="wm-avatar" style="background:' + color(m.cid || m.from) + '">' + esc(String(m.from || '游').slice(0, 1)) + '</div>' +
-        '<div class="wm-body"><div class="wm-meta"><span>' + nm + '</span><time>' + time(m.at) + '</time></div>' +
+        '<div class="wm-body"><div class="wm-meta"><span>' + nm + '</span><time>' + time(m.at) + '</time>' + del + '</div>' +
         '<div class="wm-bubble">' + bubble(m) + '</div></div></div>';
     }).join('') : '<div class="wm-empty">还没有人发言，来抢第一条消息吧 👋</div>';
     if (near || first) { box.scrollTop = box.scrollHeight; first = false; }
@@ -136,8 +142,10 @@
       var s = num(j.seq);
       if (s < seq) { seq = 0; msgs = []; }   // 服务端数据重建：下一轮重新拉全量
       var add = (j.messages || []).filter(function (m) { return num(m.seq) > seq; });
-      if (add.length) {
-        msgs = msgs.concat(add).slice(-KEEP);
+      var gone = (j.removed || []).map(num);
+      if (gone.length) msgs = msgs.filter(function (m) { return gone.indexOf(num(m.seq)) < 0; });
+      if (add.length || gone.length) {
+        if (add.length) msgs = msgs.concat(add).slice(-KEEP);
         seq = Math.max(seq, s);
         render();
       } else seq = Math.max(seq, s);
@@ -204,6 +212,30 @@
     document.body.appendChild(box);
   }
 
+  /* ---------- 管理员删除（二次确认，服务端校验会话权限） ---------- */
+  function delMsg(sq) {
+    if (!adminOn) { toast('仅管理员可删除公屏内容'); return; }
+    var m = msgs.filter(function (x) { return num(x.seq) === sq; })[0];
+    var label = m ? (m.type === 'text' ? String(m.text || '').slice(0, 30) :
+      ((m.file && m.file.name) || '附件')) : '该消息';
+    var go = function () {
+      apiPost({ action: 'remove', seqs: [sq] }).then(function (j) {
+        msgs = msgs.filter(function (x) { return num(x.seq) !== sq; });
+        seq = Math.max(seq, num(j.seq)); render();
+        toast('已删除 1 条公屏消息');
+      }).catch(function (e) { toast('删除失败：' + (e && e.message ? e.message : '未知错误')); });
+    };
+    if (window.CyConfirm) {
+      window.CyConfirm('删除公屏消息', '确认删除「' + label + '」？删除后所有设备上的这条消息都会消失，且不可恢复。', go);
+    } else if (window.confirm('确认删除这条公屏消息？此操作不可恢复。')) go();
+  }
+  function setAdmin(on) {
+    adminOn = !!on;
+    var hint = $('worldAdminHint');
+    if (hint) hint.hidden = !adminOn;
+    render();
+  }
+
   /* ---------- 交互 ---------- */
   function renderEmoji() {
     var box = $('worldEmoji');
@@ -226,6 +258,7 @@
       if (!el) return;
       var act = el.dataset.world;
       if (act === 'send') sendText();
+      else if (act === 'del') delMsg(num(el.dataset.seq));
       else if (act === 'emoji') { var p = $('worldEmoji'); if (p) p.hidden = !p.hidden; }
       else if (act === 'emojiPick') {
         var t = $('worldText');
@@ -250,6 +283,7 @@
   window.CyWorld = {
     setActive: setActive,
     count: function () { return msgs.length; },
-    sendText: sendText
+    sendText: sendText,
+    setAdmin: setAdmin
   };
 })();

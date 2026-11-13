@@ -45,6 +45,16 @@ var CAL_KEY_RE = /^cal[A-Za-z0-9_-]{1,68}$/;
 var CAL_FILE_MAX = 15 * 1024 * 1024;                  // 行事历单份附件 15 MB
 var CAL_ITEM_MAX = 2000;
 var SERVICE_HASH = '1de3c76bbeaa58c760fd07f1e9e48d4ca3d8e05a769a5b8984e591010a51e22d';
+/* 管理员：名称与密钥只保存 SHA-256 摘要，明文不落任何网页文件、不下发浏览器。
+ * 登录成功后签发 HttpOnly 会话 Cookie（令牌仅存服务端内存、仅当前浏览器有效），
+ * 该会话不写入 state.json / world.json / 任何导出或同步数据。 */
+var ADMIN_NAME = '雷德';
+var ADMIN_NAME_HASH = 'd05eca3800a03075a54d59b00a8b481832f8122b29183fce3ca8e69ff0f7388e';
+var ADMIN_KEY_HASH = 'ccfbed4b0e947875087c408415a7bd606647f3aab32720ab7c1309eaac8c49b3';
+var ADMIN_COOKIE = 'cy_admin';
+var ADMIN_TTL = 12 * 3600 * 1000;              // 会话有效期 12 小时
+var ADMIN_TOMB_MAX = 1000;                     // 公屏删除墓碑保留上限
+var adminTokens = Object.create(null);
 var PERMANENT_ROOM = '0000';
 var ROOM_TTL = 6 * 3600 * 1000;      // 6 小时无活动自动释放号码
 var ROOM_MSG_MAX = 200;               // 每个房间保留的最新消息数
@@ -143,17 +153,70 @@ function mergeState(server, body) {
   };
 }
 
-function json(res, code, obj) {
+function json(res, code, obj, extra) {
   var buf = Buffer.from(JSON.stringify(obj), 'utf8');
-  res.writeHead(code, {
+  var head = {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': buf.length,
     'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
-  });
+  };
+  if (extra) Object.keys(extra).forEach(function (k) { head[k] = extra[k]; });
+  res.writeHead(code, head);
   res.end(buf);
+}
+
+/* ---------- 管理员会话：名称 + 密钥双摘要校验，令牌不落盘 ---------- */
+function sha256hex(s) {
+  return crypto.createHash('sha256').update(String(s == null ? '' : s), 'utf8').digest('hex');
+}
+function cookieMap(req) {
+  var out = {}, raw = String((req && req.headers && req.headers.cookie) || '');
+  raw.split(';').forEach(function (part) {
+    var i = part.indexOf('=');
+    if (i < 1) return;
+    var k = part.slice(0, i).trim(), v = part.slice(i + 1).trim();
+    try { out[k] = decodeURIComponent(v); } catch (e) { out[k] = v; }
+  });
+  return out;
+}
+function adminOk(req) {
+  var t = cookieMap(req)[ADMIN_COOKIE];
+  if (!t || !/^[a-f0-9]{48}$/.test(t)) return false;
+  var exp = adminTokens[t];
+  if (!exp || exp <= Date.now()) { delete adminTokens[t]; return false; }
+  return true;
+}
+function handleAdmin(body, res, req) {
+  var action = String((body && body.action) || '');
+  if (action === 'status') {
+    var on = adminOk(req);
+    return json(res, 200, { ok: true, admin: on, name: on ? ADMIN_NAME : '' });
+  }
+  if (action === 'logout') {
+    var old = cookieMap(req)[ADMIN_COOKIE];
+    if (old) delete adminTokens[old];
+    return json(res, 200, { ok: true, admin: false }, {
+      'Set-Cookie': ADMIN_COOKIE + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
+    });
+  }
+  if (action === 'login') {
+    var n = String((body && body.name) || '').trim();
+    var k = String((body && body.key) || '').trim();
+    /* 名称与密钥必须同时正确；不区分哪一项出错，避免账号枚举。 */
+    if (sha256hex(n) !== ADMIN_NAME_HASH || sha256hex(k) !== ADMIN_KEY_HASH) {
+      return json(res, 403, { ok: false, msg: '管理员名称或密钥不正确' });
+    }
+    var token = crypto.randomBytes(24).toString('hex');
+    adminTokens[token] = Date.now() + ADMIN_TTL;
+    return json(res, 200, { ok: true, admin: true, name: ADMIN_NAME }, {
+      'Set-Cookie': ADMIN_COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
+        Math.floor(ADMIN_TTL / 1000)
+    });
+  }
+  return json(res, 400, { ok: false, msg: '未知操作' });
 }
 
 function text(res, code, msg) {
@@ -197,7 +260,7 @@ function feedbackItems() {
   var j = readJson(FEEDBACK_FILE, { items: [] });
   return (j && Array.isArray(j.items)) ? j.items : [];
 }
-function handleFeedback(body, res) {
+function handleFeedback(body, res, req) {
   var action = String((body && body.action) || 'submit');
   var items = feedbackItems();
   if (action === 'submit') {
@@ -216,7 +279,7 @@ function handleFeedback(body, res) {
     catch (e) { return json(res, 500, { ok: false, msg: '反馈写入失败' }); }
     return json(res, 200, { ok: true, item: item });
   }
-  if (!serviceOk(body && body.key)) return json(res, 403, { ok: false, msg: '客服校验未通过' });
+  if (!adminOk(req) && !serviceOk(body && body.key)) return json(res, 403, { ok: false, msg: '客服校验未通过' });
   if (action === 'list') return json(res, 200, { ok: true, items: items });
   if (action === 'status') {
     var f = items.filter(function (x) { return x && x.id === body.id; })[0];
@@ -351,18 +414,55 @@ function worldData() {
   var j = readJson(WORLD_FILE, { seq: 0, messages: [] });
   return {
     seq: num(j && j.seq),
-    messages: (j && Array.isArray(j.messages)) ? j.messages : []
+    messages: (j && Array.isArray(j.messages)) ? j.messages : [],
+    /* 删除墓碑：被删消息 seq → 删除事件 seq（与消息共用单调递增时钟），
+     * 让所有设备通过增量 pull 感知删除，与报销 tombs 同一思路。 */
+    tombs: (j && j.tombs && typeof j.tombs === 'object' && !Array.isArray(j.tombs)) ? j.tombs : {}
   };
 }
-function handleWorld(body, res) {
+function handleWorld(body, res, req) {
   var action = String((body && body.action) || '');
   var d = worldData();
   if (action === 'pull') {
     var since = num(body && body.since);
+    var removed = Object.keys(d.tombs).filter(function (k) {
+      return num(d.tombs[k]) > since;
+    }).map(Number);
     return json(res, 200, {
-      ok: true, seq: d.seq, total: d.messages.length,
+      ok: true, seq: d.seq, total: d.messages.length, removed: removed,
       messages: d.messages.filter(function (m) { return num(m && m.seq) > since; })
     });
+  }
+  if (action === 'remove') {
+    if (!adminOk(req)) return json(res, 403, { ok: false, msg: '仅管理员可删除公屏内容' });
+    var raw = Array.isArray(body && body.seqs) ? body.seqs : [];
+    var set = {};
+    raw.forEach(function (x) { var s = num(x); if (s > 0) set[s] = 1; });
+    var wanted = Object.keys(set).map(Number);
+    if (!wanted.length) return json(res, 400, { ok: false, msg: '未指定要删除的消息' });
+    if (wanted.length > 300) return json(res, 400, { ok: false, msg: '单次最多删除 300 条' });
+    var hit = d.messages.filter(function (m) { return set[num(m && m.seq)]; });
+    if (!hit.length) return json(res, 404, { ok: false, msg: '消息不存在或已被删除' });
+    d.seq += 1;                                   // 删除事件推进全局时钟
+    hit.forEach(function (m) { d.tombs[String(num(m.seq))] = d.seq; });
+    d.messages = d.messages.filter(function (m) { return !set[num(m && m.seq)]; });
+    var tk = Object.keys(d.tombs);
+    if (tk.length > ADMIN_TOMB_MAX) {
+      tk.sort(function (a, b) { return num(d.tombs[a]) - num(d.tombs[b]); });
+      tk.slice(0, tk.length - ADMIN_TOMB_MAX).forEach(function (k) { delete d.tombs[k]; });
+    }
+    try { writeJson(WORLD_FILE, d); }
+    catch (e) { return json(res, 500, { ok: false, msg: '删除写入失败' }); }
+    /* 仅清理不再被任何消息引用的公屏附件本体，绝不触碰报销材料与行事历附件 */
+    var used = {};
+    d.messages.forEach(function (m) { if (m && m.file && m.file.key) used[m.file.key] = 1; });
+    hit.forEach(function (m) {
+      var k = m && m.file && m.file.key;
+      if (k && /^wm[A-Za-z0-9_-]+$/.test(k) && !used[k]) {
+        try { fs.unlinkSync(path.join(FILES_DIR, k + '.bin')); } catch (e) { }
+      }
+    });
+    return json(res, 200, { ok: true, removed: hit.length, seq: d.seq });
   }
   if (action === 'send') {
     var type = String((body && body.type) || 'text');
@@ -416,7 +516,7 @@ function calData() {
 function calFind(d, id) {
   return d.items.filter(function (x) { return x && String(x.id) === String(id); })[0];
 }
-function handleCalendar(body, res) {
+function handleCalendar(body, res, req) {
   var action = String((body && body.action) || '');
   var d = calData(), now = Date.now();
 
@@ -424,7 +524,7 @@ function handleCalendar(body, res) {
     return json(res, 200, { ok: true, rev: d.rev, items: d.items });
   }
   if (action === 'verify') {
-    if (!calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
+    if (!adminOk(req) && !calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
     return json(res, 200, { ok: true });
   }
   if (action === 'putFile') {
@@ -480,7 +580,7 @@ function handleCalendar(body, res) {
     return json(res, 200, { ok: true, rev: d.rev, item: item });
   }
   if (action === 'decide') {
-    if (!calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
+    if (!adminOk(req) && !calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
     var it = calFind(d, body && body.id);
     if (!it) return json(res, 404, { ok: false, msg: '项目不存在' });
     if (it.status !== 'pending') return json(res, 409, { ok: false, msg: '仅「待受理」项目可审核' });
@@ -497,7 +597,7 @@ function handleCalendar(body, res) {
     return json(res, 200, { ok: true, rev: d.rev, item: it });
   }
   if (action === 'remove') {
-    if (!calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
+    if (!adminOk(req) && !calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
     var ids = Array.isArray(body && body.ids) ? body.ids.map(String) : [];
     if (!ids.length) return json(res, 400, { ok: false, msg: '未指定要删除的项目' });
     if (ids.length > 200) return json(res, 400, { ok: false, msg: '单次最多删除 200 项' });
@@ -609,10 +709,17 @@ var server = http.createServer(function (req, res) {
         });
       });
     }
+    if (pathname === '/api/admin' && req.method === 'POST') {
+      return readBody(req, function (err, body) {
+        if (err) return json(res, 400, { ok: false, msg: err.message });
+        try { return handleAdmin(body, res, req); }
+        catch (e) { return json(res, 500, { ok: false, msg: '管理员服务异常：' + e.message }); }
+      });
+    }
     if (pathname === '/api/feedback' && req.method === 'POST') {
       return readBody(req, function (err, body) {
         if (err) return json(res, 400, { ok: false, msg: err.message });
-        try { return handleFeedback(body, res); }
+        try { return handleFeedback(body, res, req); }
         catch (e) { return json(res, 500, { ok: false, msg: '反馈服务异常：' + e.message }); }
       });
     }
@@ -626,7 +733,7 @@ var server = http.createServer(function (req, res) {
     if (pathname === '/api/world' && req.method === 'POST') {
       return readBody(req, function (err, body) {
         if (err) return json(res, 400, { ok: false, msg: err.message });
-        try { return handleWorld(body, res); }
+        try { return handleWorld(body, res, req); }
         catch (e) { return json(res, 500, { ok: false, msg: '世界公屏服务异常：' + e.message }); }
       });
     }
@@ -653,7 +760,7 @@ var server = http.createServer(function (req, res) {
     if (pathname === '/api/calendar' && req.method === 'POST') {
       return readBody(req, function (err, body) {
         if (err) return json(res, 400, { ok: false, msg: err.message });
-        try { return handleCalendar(body, res); }
+        try { return handleCalendar(body, res, req); }
         catch (e) { return json(res, 500, { ok: false, msg: '行事历服务异常：' + e.message }); }
       });
     }
