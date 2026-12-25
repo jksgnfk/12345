@@ -507,6 +507,7 @@
   var state = { records: [], announcements: [], tombs: {}, user: null, role: null, lastRead: 0 };
   var adminOn = false, adminName = '';   // 管理员登录态：由服务端 HttpOnly 会话凭证确认，本机只缓存显示状态
   var adminResetBusy = false;
+  var roleUnlockBusy = false;
   var selected = new Set(), auditSelected = new Set(), currentId = null, currentTab = 'work', formFiles = {};
   var pgDone = 0, pgTotal = 1, _modalYes = null;
   var _lastIds = { records: null, announcements: null };
@@ -1143,11 +1144,26 @@
   /* ---------- 最高管理：删除项目（单据 + 材料 + 跨设备墓碑） ---------- */
   var adminSelected = new Set();
   function unlockDataAdmin() {
-    var key = (($('dataAdminKey').value) || '').trim();
-    if (keyRole(key) !== 'admin') { toast('密钥错误，仅最高管理可删除项目'); return; }
-    state.role = 'admin'; $('dataAdminKey').value = '';
-    saveState(); renderAll(); toast('已解锁最高管理：可删除项目');
-    grantFullAdmin(key);  /* 同一把最高管理密钥，换票后全部功能可用 */
+    var input = $('dataAdminKey'), key = ((input && input.value) || '').trim();
+    if (!key) { toast('密钥错误，仅最高管理可删除项目'); return; }
+    if (!online.enabled) {
+      if (keyRole(key) !== 'admin') { toast('密钥错误，仅最高管理可删除项目'); return; }
+      input.value = ''; state.role = 'admin'; saveState(); renderAll(); toast('已解锁最高管理：可删除项目');
+      return;
+    }
+    if (roleUnlockBusy) return;
+    roleUnlockBusy = true;
+    /* v46：在线时不再凭前端静态摘要放行，必须由服务端校验当前角色密钥并换票。 */
+    adminApi({ action: 'loginWithRoleKey', key: key }).then(function (j) {
+      roleUnlockBusy = false;
+      if (input) input.value = '';
+      state.role = 'admin'; adminOn = true; adminName = (j && j.name) || '最高管理';
+      saveState(); applyAdminUI(); toast('已解锁最高管理：可删除项目，全部功能已接通');
+    }).catch(function (e) {
+      roleUnlockBusy = false;
+      if (input) input.value = '';
+      toast('密钥错误，仅最高管理可解锁：' + (e && e.message ? e.message : '校验失败'));
+    });
   }
   function dataRoleLogout() {
     state.role = null; saveState(); dropFullAdmin(true); renderAll(); toast('已退出最高管理');
@@ -2016,7 +2032,8 @@
   function openModal() { $('modalMask').hidden = false; $('modal').hidden = false; }
   function closeModal() {
     $('modalMask').hidden = true; $('modal').hidden = true;
-    $('modal').classList.remove('wide', 'v45-reset-modal'); _modalYes = null;
+    $('modal').classList.remove('wide', 'v45-reset-modal', 'v46-cred-modal');
+    delete $('modal').dataset.credential; _modalYes = null;
   }
   /* ---------- 管理员专属登录：名称 + 密钥双重校验，凭据只在服务端比对摘要 ---------- */
   function adminApi(body) { return apiPostTo('./api/admin', body); }
@@ -2026,6 +2043,7 @@
     if (window.CyCalendar && window.CyCalendar.setAdmin) window.CyCalendar.setAdmin(adminOn);
     var sc = $('adminSecurityCard');
     if (sc) sc.hidden = !adminOn;
+    if (sc && adminOn) refreshCredentialStatus();
     renderAll();
   }
   /* 最高管理一次解锁、全部功能可用：本机最高管理密钥换发服务端管理员会话。
@@ -2081,65 +2099,122 @@
       applyAdminUI();
     }).catch(function () { adminOn = false; adminName = ''; applyAdminUI(); });
   }
-  /* v45 · 最高管理重置管理员登录密码。
-   * 不读取、记录或保存任何口令；提交后立刻清空三个输入框。成功后所有
-   * 管理员会话都会被撤销（包括当前浏览器），必须用新密码重新登录。 */
-  function adminResetOpen() {
-    if (!online.enabled || !adminOn) { toast('请先在线登录最高管理，再重置密码'); return; }
-    $('modal').classList.add('v45-reset-modal');
-    $('modalTitle').textContent = '重置管理员登录密码';
+  /* ---------- v46 · 权限凭据总控台 ----------
+   * 前端只展示凭据类别与“初始/已自定义”只读状态，不读取任何摘要或明文。
+   * 新密码只在提交时发送给同源服务端；输入框在成功或失败后都会清空。 */
+  var CRED_DEFS = [
+    { id: 'admin', code: 'KEY_01', channel: 'ADMIN_LOGIN', name: '管理员登录密码', kind: '密码',
+      scope: '管理员登录 · 全权最高会话', desc: '与管理员名称配合使用，登录后获得报销、公告、行事历、客服与公屏的全部管理权限。',
+      effect: '旧管理员密码立即失效，所有管理员会话（包括当前浏览器）都会被注销，须用新密码重新登录。', action: '修改登录密码' },
+    { id: 'role', code: 'KEY_02', channel: 'ROOT_UNLOCK', name: '最高管理解锁密钥', kind: '密钥',
+      scope: '本机最高管理解锁 · 敏感操作复核', desc: '用于一次解锁全部功能、解锁删除项目，也可作为修改凭据时的身份复核方式。',
+      effect: '旧解锁密钥立即失效，所有管理员会话（包括当前浏览器）会被注销，本机最高管理角色同时退出。', action: '修改解锁密钥' },
+    { id: 'calendar', code: 'KEY_03', channel: 'CALENDAR_AUDIT', name: '行事历审核密钥', kind: '密钥',
+      scope: '行事历项目审核 · 删除与汇总', desc: '独立进入行事历审核端，审批项目或管理已通过、已驳回项目及其材料汇总。',
+      effect: '旧行事历审核密钥立即失效；已开启的审核端下次操作会被拒绝，管理员会话不受影响。', action: '修改审核密钥' },
+    { id: 'service', code: 'KEY_04', channel: 'SUPPORT_DESK', name: '客服密钥', kind: '密钥',
+      scope: '客服工作台 · 用户反馈处理', desc: '进入客服工作台查看用户反馈，并将反馈标记为已处理或重新打开。',
+      effect: '旧客服密钥立即失效；已开启的客服工作台下次操作会被拒绝，管理员会话不受影响。', action: '修改客服密钥' }
+  ];
+  function findCredDef(id) {
+    for (var i = 0; i < CRED_DEFS.length; i++) if (CRED_DEFS[i].id === id) return CRED_DEFS[i];
+    return null;
+  }
+  function renderCredentialVault(items) {
+    var box = $('vaultList');
+    if (!box) return;
+    var byId = {};
+    (items || []).forEach(function (x) { if (x) byId[x.id] = x; });
+    box.innerHTML = CRED_DEFS.map(function (d) {
+      var status = items == null ? { label: '校验中…', cls: 'checking' } : null;
+      if (!status) {
+        var it = byId[d.id];
+        if (!it) status = { label: '状态不可用', cls: 'error' };
+        else if (it.error) status = { label: '存储异常 · 已上锁', cls: 'error' };
+        else if (it.custom) status = { label: '● 已自定义', cls: 'custom' };
+        else status = { label: '○ 初始凭据', cls: 'initial' };
+      }
+      return '<article class="v46-cred" data-cred-card="' + esc(d.id) + '">' +
+        '<div class="v46-cred-head"><span class="v46-cred-code">' + esc(d.code) + ' // ' + esc(d.channel) + '</span>' +
+        '<span class="v46-status ' + status.cls + '" id="credBadge-' + esc(d.id) + '">' + esc(status.label) + '</span></div>' +
+        '<h4>' + esc(d.name) + '</h4><p>' + esc(d.desc) + '</p>' +
+        '<div class="v46-cred-scope"><span>' + esc(d.scope) + '</span>' +
+        '<button type="button" class="v46-cred-btn" data-act="credentialOpen" data-cred="' + esc(d.id) + '">' + esc(d.action) +
+        '<span aria-hidden="true">↗</span></button></div></article>';
+    }).join('');
+  }
+  function refreshCredentialStatus() {
+    if (!online.enabled || !adminOn) return Promise.resolve();
+    renderCredentialVault(null);
+    return adminApi({ action: 'credentialStatus' }).then(function (j) {
+      renderCredentialVault((j && j.items) || []);
+      return j;
+    }).catch(function () { renderCredentialVault([]); });
+  }
+  function credentialOpen(id) {
+    if (!online.enabled || !adminOn) { toast('请先在线登录管理员，再修改凭据'); return; }
+    var d = findCredDef(id);
+    if (!d) { toast('未知的凭据类型'); return; }
+    $('modal').classList.add('v45-reset-modal', 'v46-cred-modal');
+    $('modal').dataset.credential = id;
+    $('modalTitle').textContent = d.action;
     $('modalBody').innerHTML =
-      '<p class="hint">此操作仅对当前已验证的最高管理会话开放。为防误触，请再次输入<b>当前管理员密码</b>或<b>最高管理解锁密钥</b>确认身份。</p>' +
-      '<div class="v45-warn"><b>重置后的影响</b><br>新密码立即生效，旧管理员密码失效；所有已登录管理员（包括当前浏览器）都必须重新登录。报销记录、人员与审核员密钥、行事历数据不会改动。</div>' +
-      '<div class="frow"><label class="req" for="admResetProof">当前管理员密码或最高管理解锁密钥</label><input class="fin" id="admResetProof" type="password" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="用于确认本次重置"></div>' +
-      '<div class="frow"><label class="req" for="admResetNew">新管理员密码</label><input class="fin" id="admResetNew" type="password" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="至少 12 个字符"></div>' +
-      '<div class="frow"><label class="req" for="admResetConfirm">再次输入新密码</label><input class="fin" id="admResetConfirm" type="password" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="两次输入必须一致"></div>' +
-      '<p class="hint v45-policy"><b>密码规则</b>：12–128 个字符，首尾不能有空格；不足 16 个字符时，请混合字母、数字、符号中的至少两类，或改用不少于 16 个字符的长口令。不能与初始/当前管理员密码或最高管理解锁密钥相同。本页不保存或记录这些内容，只以加盐摘要形式验证和保存新密码。</p>';
+      '<div class="v46-modal-id"><span>' + esc(d.code) + '</span><b>' + esc(d.name) + '</b><i>' + esc(d.scope) + '</i></div>' +
+      '<p class="hint">此操作仅对当前已验证的管理员会话开放。为防误触，请再次输入<b>当前管理员密码</b>或<b>最高管理解锁密钥</b>确认身份；无需填写旧的本条凭据。</p>' +
+      '<div class="v45-warn"><b>修改后的影响</b><br>' + esc(d.effect) + ' 报销记录、人员资料、附件、审核员角色与本机身份登记不会改动。</div>' +
+      '<div class="frow"><label class="req" for="credProof">当前管理员密码或最高管理解锁密钥</label><input class="fin" id="credProof" type="password" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="用于确认本次修改"></div>' +
+      '<div class="frow"><label class="req" for="credNew">' + esc('新' + d.name) + '</label><input class="fin" id="credNew" type="password" maxlength="128" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="至少 12 个字符"></div>' +
+      '<div class="frow"><label class="req" for="credConfirm">再次输入' + esc('新' + d.name) + '</label><input class="fin" id="credConfirm" type="password" maxlength="128" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="两次输入必须一致"></div>' +
+      '<p class="hint v45-policy"><b>凭据规则</b>：12–128 个字符，首尾不能有空格；不足 16 个字符时，请混合字母、数字或符号中的至少两类，或改用不少于 16 个字符的长口令。不能与任何初始或当前密码/密钥相同。此页面不保存、不记录输入内容，新值只以随机盐 scrypt 摘要保存在服务端。</p>';
     $('modalFoot').innerHTML = '<button class="btn ghost" type="button" data-act="modalClose">取消</button>' +
-      '<button class="btn danger" type="button" id="admResetConfirmBtn" data-act="adminResetSubmit">确认重置</button>';
+      '<button class="btn danger" type="button" id="credSaveBtn" data-act="credentialSubmit" data-cred="' + esc(id) + '">确认' + esc(d.action.replace(/^修改/, '')) + '</button>';
     openModal();
   }
-  function adminResetSubmit() {
+  function credentialClearInputs() {
+    ['credProof', 'credNew', 'credConfirm'].forEach(function (id) { var el = $(id); if (el) el.value = ''; });
+  }
+  function credentialSubmit(id) {
     if (adminResetBusy) return;
-    var proofEl = $('admResetProof'), newEl = $('admResetNew'), againEl = $('admResetConfirm');
-    var proof = (proofEl && proofEl.value) || '';
-    var nextRaw = (newEl && newEl.value) || '';
-    var againRaw = (againEl && againEl.value) || '';
-    var proofNorm = proof.trim(), nextNorm = nextRaw.trim();
-    if (!proofNorm) { toast('请输入当前管理员密码或最高管理解锁密钥'); return; }
-    if (!nextRaw) { toast('请输入新管理员密码'); return; }
-    if (nextRaw !== nextRaw.trim()) { toast('新密码首尾不能包含空格'); return; }
-    if (Array.from(nextRaw).length < 12) { toast('新密码至少需要 12 个字符'); return; }
-    if (nextRaw !== againRaw) { toast('两次输入的新密码不一致'); return; }
-    if (nextNorm === proofNorm) { toast('新密码不能与用于确认的当前密码或解锁密钥相同'); return; }
+    id = id || ($('modal').dataset.credential || '');
+    var d = findCredDef(id);
+    var proofEl = $('credProof'), newEl = $('credNew'), againEl = $('credConfirm');
+    var proof = (proofEl && proofEl.value) || '', nextRaw = (newEl && newEl.value) || '', againRaw = (againEl && againEl.value) || '';
+    var label = d ? d.name : '凭据';
+    if (!proof.trim()) { toast('请输入当前管理员密码或最高管理解锁密钥'); return; }
+    if (!nextRaw) { toast('请输入新的' + label); return; }
+    if (nextRaw !== nextRaw.trim()) { toast('新' + label + '首尾不能包含空格'); return; }
+    if (Array.from(nextRaw).length < 12) { toast('新' + label + '至少需要 12 个字符'); return; }
+    if (nextRaw !== againRaw) { toast('两次输入的新' + label + '不一致'); return; }
+    if (nextRaw.trim() === proof.trim()) { toast('新' + label + '不能与用于确认的当前密码或解锁密钥相同'); return; }
     adminResetBusy = true;
-    var btn = $('admResetConfirmBtn');
-    if (btn) { btn.disabled = true; btn.textContent = '正在重置…'; }
-    adminApi({ action: 'resetPassword', proof: proof, newPassword: nextRaw }).then(function () {
+    var btn = $('credSaveBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '正在写入安全舱…'; }
+    adminApi({ action: 'rotateCredential', credential: id, proof: proof, newValue: nextRaw }).then(function (j) {
       adminResetBusy = false;
-      adminOn = false; adminName = '';
-      if (proofEl) proofEl.value = '';
-      if (newEl) newEl.value = '';
-      if (againEl) againEl.value = '';
-      if (state.role === 'admin') { state.role = null; saveState(); }
+      credentialClearInputs();
+      if (j && j.sessionsRevoked) {
+        adminOn = false; adminName = '';
+        if (state.role === 'admin') { state.role = null; saveState(); }
+      }
       closeModal(); applyAdminUI();
-      toast('管理员密码已重置，请使用新密码重新登录');
+      toast((j && j.msg) || (label + '已修改'));
     }).catch(function (e) {
       adminResetBusy = false;
-      if (proofEl) proofEl.value = '';
-      if (newEl) newEl.value = '';
-      if (againEl) againEl.value = '';
+      credentialClearInputs();
       var code = e && e.payload && e.payload.code;
       if (e && e.status === 403 && code === 'SESSION_REQUIRED') {
         adminOn = false; adminName = '';
         if (state.role === 'admin') { state.role = null; saveState(); }
         closeModal(); applyAdminUI();
       } else if (btn) {
-        btn.disabled = false; btn.textContent = '确认重置';
+        btn.disabled = false; btn.textContent = '确认' + (d ? d.action.replace(/^修改/, '') : '修改');
       }
-      toast('重置失败：' + (e && e.message ? e.message : '请稍后重试'));
+      toast('修改失败：' + (e && e.message ? e.message : '请稍后重试'));
     });
   }
+  /* 保留 v45 的数据属性入口，均交由统一凭据编辑器处理。 */
+  function adminResetOpen() { credentialOpen('admin'); }
+  function adminResetSubmit() { credentialSubmit('admin'); }
 
   function confirmDialog(title, text, onYes) {
     _modalYes = onYes;
@@ -2186,14 +2261,29 @@
   /* ---------- 角色解锁（仅比对摘要，密钥明文不在网页中出现） ---------- */
   function unlock(target) {
     var input = $(target === 'history' ? 'histKey' : 'audKey');
-    var plain = (input && input.value) || '';
-    var role = keyRole(plain);
-    if (!role) { toast('密钥错误，请重新输入'); return; }
-    if (target === 'history' && role !== 'admin') { toast('全部历史需最高管理密钥'); return; }
-    if (input) input.value = '';
-    state.role = role; saveState(); renderAll(); toast('已解锁：' + roleLabel(role));
-    /* 最高管理：换发服务端会话，一次解锁即可使用行事历审核 / 客服 / 公屏管理等全部功能 */
-    if (role === 'admin') grantFullAdmin(plain);
+    var plain = ((input && input.value) || '').trim();
+    if (!plain) { toast('密钥错误，请重新输入'); return; }
+    if (!online.enabled) {
+      var role = keyRole(plain);
+      if (!role) { toast('密钥错误，请重新输入'); return; }
+      if (input) input.value = '';
+      state.role = role; saveState(); renderAll(); toast('已解锁：' + roleLabel(role));
+      return;
+    }
+    if (roleUnlockBusy) return;
+    roleUnlockBusy = true;
+    /* v46：在线时由服务端验证当前最高管理密钥并一次性换取全功能会话，
+     * 不再以可被篡改的前端静态摘要作为在线权限依据。 */
+    adminApi({ action: 'loginWithRoleKey', key: plain }).then(function (j) {
+      roleUnlockBusy = false;
+      if (input) input.value = '';
+      state.role = 'admin'; adminOn = true; adminName = (j && j.name) || '最高管理';
+      saveState(); applyAdminUI(); toast('已解锁：' + roleLabel('admin') + '，全部功能已接通');
+    }).catch(function (e) {
+      roleUnlockBusy = false;
+      if (input) input.value = '';
+      toast('密钥错误，请重新输入：' + (e && e.message ? e.message : '校验失败'));
+    });
   }
   function roleLogout() {
     state.role = null; saveState(); dropFullAdmin(true); renderAll(); toast('已退出审核角色');
@@ -4022,6 +4112,8 @@
         case 'adminLogin': adminLogin(); break;
         case 'adminResetOpen': adminResetOpen(); break;
         case 'adminResetSubmit': adminResetSubmit(); break;
+        case 'credentialOpen': credentialOpen(el.dataset.cred); break;
+        case 'credentialSubmit': credentialSubmit(el.dataset.cred); break;
         case 'logout': logout(); break;
         case 'modalClose': closeModal(); break;
         case 'modalOk': { var f = _modalYes; closeModal(); if (f) f(); break; }

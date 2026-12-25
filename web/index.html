@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="./endfield.css">
 <link rel="stylesheet" href="./v44.css">
 <link rel="stylesheet" href="./v45.css">
+<link rel="stylesheet" href="./v46.css">
 <script src="./boot.js" defer></script>
 <noscript><style>.ef-boot{display:none!important}</style></noscript>
 <style>
@@ -903,15 +904,91 @@ body{background:radial-gradient(1100px 520px at 12% -8%,rgba(232,185,59,.10),tra
     <div class="ef-bf-ring ef-bf-ring-a"></div><div class="ef-bf-ring ef-bf-ring-b"></div>
     <div class="ef-bf-core"></div><div class="ef-bf-scan"></div>
   </div>
+  <!-- v46 · 序列 B：原创「高炉再燃」机械炉膛点火，纯 SVG + CSS，随机与原视频轮播 -->
+  <div class="ef-boot-b" aria-hidden="true">
+    <svg class="ef-b-scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" focusable="false">
+      <defs>
+        <radialGradient id="efbVoid" cx="50%" cy="51%" r="68%">
+          <stop offset="0" stop-color="#302019"/><stop offset="38%" stop-color="#0f1515"/><stop offset="100%" stop-color="#020505"/>
+        </radialGradient>
+        <radialGradient id="efbHeat" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="#ffd091" stop-opacity=".82"/>
+          <stop offset="20%" stop-color="#ff8b39" stop-opacity=".64"/>
+          <stop offset="55%" stop-color="#ff5a16" stop-opacity=".19"/>
+          <stop offset="100%" stop-color="#ff5a16" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="efbCore" cx="48%" cy="42%" r="62%">
+          <stop offset="0" stop-color="#fff1c4"/><stop offset="18%" stop-color="#ffb35b"/>
+          <stop offset="48%" stop-color="#ff6b1d"/><stop offset="84%" stop-color="#6e240d"/><stop offset="100%" stop-color="#210c08"/>
+        </radialGradient>
+        <linearGradient id="efbMetal" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#394341"/><stop offset="42%" stop-color="#11191a"/><stop offset="70%" stop-color="#2a3331"/><stop offset="100%" stop-color="#080c0d"/>
+        </linearGradient>
+        <linearGradient id="efbFloor" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ff8c3e" stop-opacity=".32"/><stop offset="1" stop-color="#050909" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <rect width="1600" height="900" fill="url(#efbVoid)"/>
+      <g class="efb-floor" fill="none" stroke="#ff9c4b" stroke-width="1">
+        <path d="M0 640 H1600 M0 700 H1600 M0 778 H1600 M0 880 H1600" opacity=".17"/>
+        <path d="M800 545 L150 900 M800 545 L430 900 M800 545 L680 900 M800 545 L920 900 M800 545 L1170 900 M800 545 L1450 900" opacity=".18"/>
+      </g>
+      <ellipse class="efb-ambient" cx="800" cy="455" rx="560" ry="410" fill="url(#efbHeat)"/>
+      <g class="efb-rig">
+        <g class="efb-orbit efb-o1">
+          <circle cx="800" cy="455" r="366" fill="none" stroke="#ff8b39" stroke-width="1.4" stroke-dasharray="2 17" opacity=".65"/>
+          <circle cx="800" cy="455" r="324" fill="none" stroke="url(#efbMetal)" stroke-width="40" stroke-dasharray="142 24" opacity=".95"/>
+          <circle cx="800" cy="455" r="344" fill="none" stroke="#ff9c4b" stroke-width="2" stroke-dasharray="142 24" opacity=".7"/>
+          <circle cx="800" cy="455" r="303" fill="none" stroke="#ffcf8a" stroke-width="1.2" stroke-dasharray="12 154" opacity=".8"/>
+        </g>
+        <g class="efb-orbit efb-o2">
+          <circle cx="800" cy="455" r="272" fill="none" stroke="#2a3432" stroke-width="20" stroke-dasharray="58 28 14 28"/>
+          <circle cx="800" cy="455" r="283" fill="none" stroke="#d7ff3f" stroke-width="2.2" stroke-dasharray="58 28 14 28" opacity=".72"/>
+          <circle cx="800" cy="455" r="255" fill="none" stroke="#ffad63" stroke-width="1" stroke-dasharray="4 10"/>
+        </g>
+        <g class="efb-orbit efb-o3">
+          <circle cx="800" cy="455" r="215" fill="none" stroke="#ff8b39" stroke-width="7" stroke-dasharray="3 21"/>
+          <path d="M800 248 V662 M593 455 H1007" stroke="#ff9c4b" stroke-width="1.5" opacity=".38"/>
+          <path d="M627 282 L973 628 M973 282 L627 628" stroke="#d7ff3f" stroke-width="1.2" opacity=".23"/>
+        </g>
+      </g>
+      <g class="efb-flare">
+        <circle cx="800" cy="455" r="188" fill="none" stroke="#ff8b39" stroke-width="2" opacity=".7"/>
+        <circle cx="800" cy="455" r="165" fill="#080c0d" stroke="#ffbd79" stroke-width="3"/>
+        <polygon points="800,312 934,389 934,531 800,602 666,531 666,389" fill="#131919" stroke="#ff8b39" stroke-width="2"/>
+        <polygon class="efb-heart" points="800,350 900,429 900,486 800,560 700,486 700,429" fill="url(#efbCore)"/>
+        <path d="M772 418 V486 M800 394 V512 M828 418 V486" fill="none" stroke="#25130b" stroke-width="8" stroke-linecap="square" opacity=".86"/>
+        <path d="M800 312 V266 M934 389 L967 358 M934 531 L971 547 M800 602 V650 M666 531 L627 548 M666 389 L632 357" fill="none" stroke="#d7ff3f" stroke-width="3" opacity=".72"/>
+      </g>
+      <g fill="#ffad63" opacity=".76">
+        <circle class="efb-ember em1" cx="654" cy="510" r="3"/><circle class="efb-ember em2" cx="916" cy="371" r="2.3"/>
+        <circle class="efb-ember em3" cx="864" cy="589" r="2.5"/><circle class="efb-ember em4" cx="726" cy="339" r="2"/>
+        <circle class="efb-ember em5" cx="988" cy="520" r="2.4"/><circle class="efb-ember em6" cx="586" cy="415" r="1.9"/>
+      </g>
+    </svg>
+    <div class="efb-bloom" aria-hidden="true"></div>
+    <div class="efb-doors" aria-hidden="true"><i class="efb-door l"></i><i class="efb-door r"></i></div>
+    <div class="efb-brackets" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="efb-readout" aria-hidden="true">
+      <div class="efb-rd-title"><i></i> FOUNDRY 07 // IGNITION TELEMETRY</div>
+      <div><span>THERMAL CORE</span><b>+4,260<small>°C</small></b></div>
+      <div><span>COOLANT LOOP</span><b>BYPASS</b></div>
+      <div><span>PRESSURE</span><b>17.4<small>MPa</small></b></div>
+      <p><i></i> OVERPRESSURE PURGE ARMED</p>
+    </div>
+    <div class="efb-side" aria-hidden="true"><span>TALOS—II HEAVY INDUSTRY</span><span>TL-07 / THERMAL UNIT</span><span>PROTOCOL 07-B</span></div>
+    <div class="efb-ignite" aria-hidden="true"><span>THERMAL IGNITION / 高炉再燃</span><b>TL—07</b><small>IGNITION CONFIRMED</small></div>
+    <div class="efb-vignette" aria-hidden="true"></div>
+  </div>
   <div class="ef-boot-shade" aria-hidden="true"></div>
   <div class="ef-boot-top">
     <div class="ef-boot-id"><span class="ef-boot-sigil"></span><b>TALOS—II</b><span>HEAVY INDUSTRY DIVISION</span></div>
-    <span class="ef-boot-code">BOOT SEQ // 08.04 // MK.IV</span>
+    <span class="ef-boot-code" id="cyBootCode">BOOT SEQ // 08.04 // MK.IV</span>
   </div>
   <div class="ef-boot-bottom">
     <div class="ef-boot-title">
-      <small>CHENYANG ACADEMY · OPERATIONS CORE</small>
-      <strong>熔炉终端 <em>//</em> 启动序列</strong>
+      <small id="cyBootSmall">CHENYANG ACADEMY · OPERATIONS CORE</small>
+      <strong id="cyBootMain">熔炉终端 <em>//</em> 启动序列</strong>
     </div>
     <button type="button" class="ef-boot-skip" id="cyBootSkip">跳过 <kbd>ESC</kbd></button>
   </div>
@@ -1783,9 +1860,9 @@ v44 重点文件：web/index.html、web/v44.css、web/app.js、web/manifest.webm
       </section>
       <section class="dcard ef-boot-card" id="bootSettingCard">
         <h3>IGNITION SEQUENCE · 开机动画</h3>
-        <p>进入系统时播放约 8 秒重工启动序列（已压成 1080p 站点资源，<b>静音、不连外网</b>）。任意键或点击「跳过」可立即进入；也可点下方按钮在本机直接开关，关闭后下次打开不再播放。系统检测到「减少动态效果」偏好时会自动跳过。</p>
+        <p>进入系统时随机播放一套重工启动序列：<b>A · 熔炉点火</b>（约 8 秒实拍式铸钢影像）或 <b>B · 高炉再燃</b>（15 秒机械炉心点火）。全部为本地站点资源，<b>静音、不连外网</b>；任意键或点击「跳过」可立即进入。下方可预览或在本机直接开关，系统检测到「减少动态效果」时会自动跳过。</p>
         <div class="ef-setting-control">
-          <div><strong>启动时播放熔炉开机动画</strong><span id="bootStateText">当前：已开启</span></div>
+          <div><strong>启动时随机播放双序列开机动画</strong><span id="bootStateText">当前：已开启 · 双序列随机</span></div>
           <button type="button" class="ef-switch" id="bootToggle" role="switch" aria-checked="true" aria-label="启动时播放熔炉开机动画"><i></i></button>
         </div>
         <div class="row" style="margin-top:10px">
@@ -1841,24 +1918,74 @@ v44 重点文件：web/index.html、web/v44.css、web/app.js、web/manifest.webm
         </div>
         <p class="hint">筛选条件只记在本机，便于下次进入时保持；点此可一键恢复默认。</p>
       </section>
-      <section class="dcard v45-sec-card" id="adminSecurityCard" aria-labelledby="adminSecurityTitle" hidden>
-        <div class="v45-sec-head">
+      <section class="dcard v45-sec-card v46-vault" id="adminSecurityCard" aria-labelledby="adminSecurityTitle" hidden>
+        <div class="v46-grid" aria-hidden="true"></div>
+        <div class="v46-scanline" aria-hidden="true"></div>
+        <div class="v45-sec-head v46-head">
           <div>
-            <div class="v45-kicker">SECURITY CONTROL · 最高管理专用</div>
-            <h3 id="adminSecurityTitle">管理员登录密码</h3>
+            <div class="v45-kicker">TALOS—II // CREDENTIAL VAULT // <span id="v46Cleared">CLEARANCE VERIFIED</span></div>
+            <h3 id="adminSecurityTitle">权限凭据总控台</h3>
           </div>
-          <span class="v45-tag">仅在线管理员会话可见</span>
+          <span class="v45-tag v46-live"><i aria-hidden="true"></i>在线管理员会话 · 安全舱已接通</span>
         </div>
-        <p>最高管理可以在线重置<b>管理员登录密码</b>。操作时需要再次验证当前管理员密码或最高管理解锁密钥；成功后旧密码失效，所有管理员会话（包括当前浏览器）立即退出，需用新密码重新登录。</p>
-        <div class="v45-facts" aria-label="重置边界">
-          <span>只改管理员登录密码</span>
-          <span>不改报销记录与人员</span>
-          <span>不改审核员 / 角色解锁密钥</span>
-          <span>新密码仅保存加盐摘要</span>
+        <div class="v46-hero">
+          <div class="v46-reactor" aria-hidden="true">
+            <svg viewBox="0 0 320 320" role="presentation" focusable="false">
+              <defs>
+                <radialGradient id="v46-core-glow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#ffb15a" stop-opacity=".42"/>
+                  <stop offset="42%" stop-color="#ff7d2c" stop-opacity=".15"/>
+                  <stop offset="100%" stop-color="#ff7d2c" stop-opacity="0"/>
+                </radialGradient>
+                <linearGradient id="v46-ring-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#ff7d2c"/>
+                  <stop offset="48%" stop-color="#ffd08a"/>
+                  <stop offset="100%" stop-color="#d7ff3f"/>
+                </linearGradient>
+              </defs>
+              <circle cx="160" cy="160" r="132" fill="url(#v46-core-glow)"/>
+              <g class="v46-rotor v46-rotor-a">
+                <circle cx="160" cy="160" r="149" fill="none" stroke="currentColor" stroke-opacity=".32" stroke-width="1" stroke-dasharray="2 8"/>
+                <circle cx="160" cy="160" r="132" fill="none" stroke="url(#v46-ring-grad)" stroke-width="2.4" stroke-dasharray="150 96 24 96 118 120" stroke-linecap="round"/>
+                <path d="M160 19l7 10-7 10-7-10z" fill="#ff7d2c"/>
+              </g>
+              <g class="v46-rotor v46-rotor-b">
+                <circle cx="160" cy="160" r="114" fill="none" stroke="currentColor" stroke-opacity=".48" stroke-width="1.3" stroke-dasharray="3 7"/>
+                <circle cx="160" cy="160" r="102" fill="none" stroke="#ff7d2c" stroke-opacity=".8" stroke-width="1.4" stroke-dasharray="64 32 8 32"/>
+                <rect x="154" y="45" width="12" height="12" fill="none" stroke="#d7ff3f" stroke-width="1.5" transform="rotate(45 160 51)"/>
+              </g>
+              <g class="v46-rotor v46-rotor-c">
+                <polygon points="160,74 234,117 234,203 160,246 86,203 86,117" fill="none" stroke="currentColor" stroke-opacity=".48" stroke-width="1.1"/>
+                <polygon points="160,103 211,132 211,188 160,217 109,188 109,132" fill="none" stroke="#ffb15a" stroke-opacity=".66" stroke-width="1.6" stroke-dasharray="5 4"/>
+                <circle cx="160" cy="160" r="82" fill="none" stroke="currentColor" stroke-opacity=".17" stroke-width="8" stroke-dasharray="1 13"/>
+              </g>
+              <g class="v46-crosshair">
+                <path d="M160 0v31M160 289v31M0 160h31M289 160h31" stroke="currentColor" stroke-opacity=".45" stroke-width="1"/>
+                <path d="M44 88h16M260 88h16M44 232h16M260 232h16" stroke="#ff7d2c" stroke-opacity=".55" stroke-width="1"/>
+              </g>
+            </svg>
+            <div class="v46-core">
+              <span class="v46-core-overline">ACCESS</span>
+              <svg viewBox="0 0 48 48" role="presentation" focusable="false"><path d="M24 5l15 7v12c0 10-6.5 16.5-15 20-8.5-3.5-15-10-15-20V12z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16.5 24l5.1 5.2 10-10.5" fill="none" stroke="#d7ff3f" stroke-width="2.5" stroke-linecap="square"/></svg>
+              <b>凭据核心</b><span class="v46-core-state">● LINK STABLE</span>
+            </div>
+            <i class="v46-spark s1"></i><i class="v46-spark s2"></i><i class="v46-spark s3"></i>
+          </div>
+          <div class="v46-intro">
+            <div class="v46-overline"><span>SECURE ACCESS MATRIX</span><i></i><span>REV 4.6</span></div>
+            <h4>四道门，<em>一处编排</em>。</h4>
+            <p>管理员可在此独立更新<b>四类访问凭据</b>：管理员登录密码、最高管理解锁密钥、行事历审核密钥与客服密钥。修改前必须再次证明身份，无需知晓原密钥。</p>
+            <div class="v46-meters" aria-label="凭据控制概览">
+              <div><b>04</b><span>独立凭据通道</span></div>
+              <div><b>SCrypt</b><span>新值仅存加盐摘要</span></div>
+              <div><b>AUTO</b><span>旧密钥即时失效</span></div>
+            </div>
+            <div class="v46-alert"><span>!</span><p><b>影响范围</b>　修改管理员密码或最高管理解锁密钥会注销所有管理员会话；改行事历 / 客服密钥不影响管理员会话，旧密钥立即失效。报销记录、人员和附件不会被改动。</p></div>
+          </div>
         </div>
-        <div class="row" style="margin-top:12px">
-          <button type="button" class="btn danger sm" data-act="adminResetOpen">重置管理员密码…</button>
-        </div>
+        <div class="v46-list-head"><span>凭据通道清单</span><span>4 CHANNELS · LOCAL VAULT</span></div>
+        <div class="v46-credlist" id="vaultList"></div>
+        <div class="v46-foot"><span>仅当前在线管理员可操作</span><span>新值不回显</span><span>初始 / 自定义状态只读校验</span></div>
       </section>
       <section class="dcard" style="grid-column:1/-1">
         <h3>界面外观 · OPERATOR ARCHIVE</h3>
