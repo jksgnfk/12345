@@ -339,6 +339,46 @@
     return c === 'high' ? '较高' : (c === 'medium' ? '一般' : '待确认');
   }
 
+  var OCR_REVIEW_CONFIDENCE = 60;
+  var IMAGE_NAME_RE = /\.(png|jpe?g|webp|bmp|gif|avif)$/i;
+  var TEXT_NAME_RE = /\.(txt|md|markdown|csv|json|html?|xml|log)$/i;
+
+  /**
+   * 找出“不能放心自动提交”的材料。只负责列问题，不替用户确认。
+   * 图片必须真正完成 OCR，文本必须读到正文，其他格式一律按“内容未读取”处理。
+   */
+  function reviewIssues(result) {
+    var r = result || {}, issues = [];
+    if (!r.name && !r.category) return issues;
+    var name = String(r.name || '');
+    var text = String(r.text || '').trim();
+    var ext;
+    if (IMAGE_NAME_RE.test(name)) ext = 'image';
+    else if (TEXT_NAME_RE.test(name)) ext = 'text';
+    else ext = 'other';
+    if (ext === 'image') {
+      if (!r.ocrUsed) {
+        issues.push({ key: 'ocr-not-run', label: '图片内容未能识别，目前仅按文件名判断' });
+      } else if (!text) {
+        issues.push({ key: 'ocr-empty', label: '未从图片中读到文字，目前仅按文件名判断' });
+      } else if (Number(r.ocrConfidence) > 0 && Number(r.ocrConfidence) < OCR_REVIEW_CONFIDENCE) {
+        issues.push({ key: 'ocr-low-confidence', label: '图片文字识别置信度较低（约' + Math.round(Number(r.ocrConfidence)) + '%），请对照原图核对' });
+      }
+    } else if (ext === 'text') {
+      if (!text) issues.push({ key: 'text-empty', label: '文件没有可读正文（内容为空或读取失败），未能识别内容' });
+    } else {
+      issues.push({ key: 'format-unsupported', label: '该文件格式的内容未在本机识别，目前仅按文件名判断' });
+    }
+    if (r.category && r.category.confidence === 'low' && !r.manualCategory) {
+      issues.push({ key: 'category-low', label: '材料分类依据不足，请人工确认分类' });
+    }
+    var voucher = r.category && /^(invoice|pay|purchase)$/.test(r.category.key);
+    if (voucher && (!r.amount || !(Number(r.amount.value) > 0))) {
+      issues.push({ key: 'amount-missing', label: '这是一份报销凭证，但未识别到有效金额，请核对原件' });
+    }
+    return issues;
+  }
+
   function aggregate(results) {
     var list = arrayFrom(results);
     var typeVotes = {}, payVotes = {}, amounts = [], reasons = [], clothing = false;
@@ -392,7 +432,7 @@
     CATEGORY_RULES: CATEGORY_RULES, TYPE_RULES: TYPE_RULES, PAY_RULES: PAY_RULES,
     normalize: normalize, classifyCategory: classifyCategory, inferType: inferType, inferPay: inferPay,
     extractAmount: extractAmount, extractReason: extractReason, reasonFromFileName: reasonFromFileName,
-    suggestsClothing: suggestsClothing, analyzeText: analyzeText, aggregate: aggregate,
-    confidenceLabel: confidenceLabel
+    suggestsClothing: suggestsClothing, analyzeText: analyzeText, reviewIssues: reviewIssues,
+    aggregate: aggregate, confidenceLabel: confidenceLabel, OCR_REVIEW_CONFIDENCE: OCR_REVIEW_CONFIDENCE
   };
 });

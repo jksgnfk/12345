@@ -154,5 +154,46 @@ check('异常输入安全返回空结果', function () {
   assert.strictEqual(a.reason.value, '');
   assert.strictEqual(C.aggregate(null).total, null);
 });
+function reviewKeys(r) { return C.reviewIssues(r).map(function (x) { return x.key; }); }
+check('人工复核：识别充分且关键字段完整的材料不拦截', function () {
+  var txt = C.analyzeText({ name: '迎新晚会发票明细.txt', ocrUsed: false, text: '电子发票 发票号码：25442000000123456789 购买方名称：宸阳书院 项目名称：迎新晚会舞台布置服务 价税合计 ￥1272.00 销售方名称：某某文化传播有限公司' });
+  assert.notStrictEqual(txt.category.confidence, 'low');
+  assert.strictEqual(txt.amount.value, 1272);
+  assert.deepStrictEqual(reviewKeys(txt), []);
+  var photo = C.analyzeText({ name: '付款截图.png', ocrUsed: true, text: '支付成功 付款金额 ¥68.50 收款方 学校文印店 转账说明 社团宣传打印' });
+  photo.ocrConfidence = 86;
+  assert.deepStrictEqual(reviewKeys(photo), []);
+  assert.deepStrictEqual(reviewKeys(null), []);
+});
+check('人工复核：图片未识别、无文字或置信度低都会被标出', function () {
+  var noRun = C.analyzeText({ name: '活动照片.png', ocrUsed: false, text: '' });
+  assert(reviewKeys(noRun).indexOf('ocr-not-run') >= 0);
+  var empty = C.analyzeText({ name: '活动照片.png', ocrUsed: true, text: '' });
+  empty.ocrConfidence = 0;
+  assert(reviewKeys(empty).indexOf('ocr-empty') >= 0);
+  var low = C.analyzeText({ name: '付款截图.png', ocrUsed: true, text: '支付成功 付款金额 ¥68.50 收款方 学校文印店 转账说明 社团宣传打印' });
+  assert.notStrictEqual(low.category.confidence, 'low');
+  assert(low.amount && low.amount.value === 68.5);
+  low.ocrConfidence = 42;
+  assert.deepStrictEqual(reviewKeys(low), ['ocr-low-confidence']);
+});
+check('人工复核：空文本、未支持格式与低置信分类不会被当作已识别', function () {
+  var emptyTxt = C.analyzeText({ name: '说明.txt', ocrUsed: false, text: '   ' });
+  assert(reviewKeys(emptyTxt).indexOf('text-empty') >= 0);
+  var unsupported = C.analyzeText({ name: '电子发票.pdf', ocrUsed: false, text: '' });
+  assert(reviewKeys(unsupported).indexOf('format-unsupported') >= 0);
+  var unclear = C.analyzeText({ name: '材料.txt', ocrUsed: false, text: '这是一段看不出材料属性的文字' });
+  assert.strictEqual(unclear.category.confidence, 'low');
+  assert(reviewKeys(unclear).indexOf('category-low') >= 0);
+  unclear.manualCategory = true;
+  unclear.category = { key: 'proof', label: C.MAT_LABELS.proof, confidence: 'high', evidence: ['手动指定'], score: 0 };
+  assert.deepStrictEqual(reviewKeys(unclear), []);
+});
+check('人工复核：报销凭证缺金额会要求核对原件', function () {
+  var noAmount = C.analyzeText({ name: '电子发票.txt', ocrUsed: false, text: '电子发票 购买方名称：宸阳书院 项目名称：迎新晚会舞台布置服务 销售方名称：某某文化传播有限公司' });
+  assert.strictEqual(noAmount.category.key, 'invoice');
+  assert.strictEqual(noAmount.amount, null);
+  assert.deepStrictEqual(reviewKeys(noAmount), ['amount-missing']);
+});
 
 if (!process.exitCode) console.log('SMARTFILL-CORE ' + passed + ' suites passed');

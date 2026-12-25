@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>报销智填助手 v1.0.0 · 安装与隐私说明</title>
+<title>报销智填助手 v1.2.0 · 安装与隐私说明</title>
 <style>
 :root{--bg:#0b1011;--panel:#131a1c;--line:#2b3538;--text:#edf0e7;--muted:#a9b4b5;--dim:#7c8b8d;--orange:#ff8a3d;--acid:#d7ff3f;--ink:#111608}
 *{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:radial-gradient(800px 320px at 12% -5%,rgba(255,125,44,.15),transparent 68%),var(--bg);color:var(--text);font:15px/1.9 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
@@ -29,15 +29,15 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}th,td{pa
     <img src="icons/icon192.png" width="92" height="92" alt="报销智填助手铜徽图标">
     <div>
       <div class="kicker">CHENYANG REIMBURSE // LOCAL EXTENSION GUIDE</div>
-      <h1>报销智填助手 <span style="color:var(--orange)">v1.0.0</span></h1>
+      <h1>报销智填助手 <span style="color:var(--orange)">v1.2.0</span></h1>
       <p>安装、使用边界与隐私说明 · Chrome / Edge · Manifest V3</p>
-      <span class="tag">本机 OCR</span><span class="tag">不上传图片</span><span class="tag">不调用外部 AI</span>
+      <span class="tag">本机 OCR</span><span class="tag">文件夹 / ZIP 逐份拆解</span><span class="tag">不上传材料</span><span class="tag">不调用外部 AI</span>
     </div>
   </header>
 
   <section>
     <h2><i>01</i>它做什么</h2>
-<p>在「宸阳书院报销系统」页面里，把你选入的票据图片、支付截图或文字材料读成文字，用透明规则整理出<b>报销类型、付款方式、事由、金额和材料分类</b>，再填进系统原有表单。是否自动点击提交由面板底部的勾选项决定。</p>
+<p>在「宸阳书院报销系统」页面里，把你选入的票据图片、支付截图、文字材料，以及<b>文件夹或 ZIP 压缩包中的每一份文件分别</b>读成文字，逐份用透明规则归类，再整理出<b>报销类型、付款方式、事由、金额和材料分类</b>，填进系统原有表单。无法可靠识别或提取的内容必须先经你人工复核确认；是否自动点击提交仍由面板底部单独勾选决定。</p>
 <p><b>付款人必须核对：</b>「微信支付 / 支付宝」只是收款渠道，不能据此推断是谁付款。没有明确付款人证据时，插件会把付款方式留空并阻止填入；请按实际情况手动选择。报销类型无证据时同样留空，不继承页面默认首项。</p>
     <div class="note green"><b>识别是辅助，不是审核。</b>OCR 可能看错金额、日期或名称。提交前请核对；插件不会绕过身份登记、必交材料、金额上限、去重或审核校验。</div>
   </section>
@@ -45,11 +45,11 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}th,td{pa
   <section>
     <h2><i>02</i>安装：下载 ZIP 后手动加载</h2>
     <ol>
-      <li>从<a href="../../index.html#smartfillCard" target="_blank" rel="noopener">线上报销系统设置页</a>下载 <code>报销智填助手-v1.0.0.zip</code>，右键「全部解压缩」到一个以后不会删除的固定文件夹。</li>
+      <li>从<a href="../../index.html#smartfillCard" target="_blank" rel="noopener">线上报销系统设置页</a>下载 <code>报销智填助手-v1.2.0.zip</code>，右键「全部解压缩」到一个以后不会删除的固定文件夹。已装过旧版的，可用新包直接覆盖原目录后重新加载。</li>
       <li>确认文件夹里直接能看到 <code>manifest.json</code>（不要直接在压缩包里加载，也不要选错外层目录）。</li>
       <li>Chrome 打开 <code>chrome://extensions</code>，Edge 打开 <code>edge://extensions</code>。</li>
       <li>打开右上角<b>开发者模式</b>，点击<b>加载已解压的扩展程序</b>，选择解压后的文件夹。</li>
-      <li>重新打开或刷新<a href="https://reimburse-workbench-68980.app.workbuddy.host/" target="_blank" rel="noopener noreferrer">线上报销系统</a>。页面右下角会出现「智填」按钮；点击浏览器工具栏的智填图标也能打开 / 收起面板。</li>
+      <li>重新打开或刷新<a href="https://reimburse-workbench-68980.app.workbuddy.host/" target="_blank" rel="noopener noreferrer">线上报销系统</a>。页面右下角会出现「智填」按钮；点击浏览器工具栏的智填图标也能打开 / 收起面板。<b>「智填」按钮可按住拖到任意位置，打开面板后按住顶部标题栏也可拖动</b>；松手会自动记住位置，超出窗口时自动收回可见区域。</li>
     </ol>
     <div class="note">这是本地解压加载方式，不经过 Chrome 应用商店或 Edge 加载项商店自动分发。更新时用新包覆盖同一文件夹，在扩展管理页点「重新加载」，然后刷新报销页。</div>
   </section>
@@ -58,10 +58,17 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}th,td{pa
     <h2><i>03</i>使用流程</h2>
     <ol>
       <li>先在报销系统中完成自己的身份登记。未登记时插件可以填表，但不会替你提交。</li>
-      <li>在「报销提交端」打开智填面板，点选或拖入材料。<b>支持</b>常见图片（PNG、JPG、WebP、BMP、GIF、AVIF）及纯文本（TXT、MD、CSV、JSON、HTML、XML、LOG）。扫描版 PDF、Word、Excel、OFD <b>不在当前解析范围</b>，会被跳过并提示，不会假装已经识别。</li>
-      <li>等待本机 OCR。第一次会加载随包附带的中英文和 WASM 内核，稍慢。结果卡列出识别文字、金额、事由建议、分类与置信提示。</li>
+      <li>在「报销提交端」打开智填面板，点选或拖入材料。<b>支持</b>常见图片（PNG、JPG、WebP、BMP、GIF、AVIF）及纯文本（TXT、MD、CSV、JSON、HTML、XML、LOG）。
+        <ul>
+          <li><b>整个文件夹：</b>点「选择整个文件夹」，或把文件夹拖进选择区。每个文件单独识别，不拼接成一份，结果卡会标明它在文件夹里的来源路径。空的文本文件也会单独列出，但不会虚构金额或分类。</li>
+          <li><b>ZIP 压缩包：</b>在「选材料」里选 ZIP，或直接把 ZIP 拖进选择区。插件只在本机内存解开压缩包，包内每一份普通文件各占一张结果卡（含子目录和嵌套 ZIP）。RAR、7Z、TAR 等请先用系统工具解压，再选解压后的文件夹。</li>
+          <li>扫描版 PDF、Word、Excel、OFD <b>不在当前解析范围</b>，只会按文件名列为待人工复核材料并阻止未确认填入，不会当成已识别正文。</li>
+        </ul>
+      </li>
+      <li>等待本机识别。图片会走 OCR，第一次会加载随包附带的中英文和 WASM 内核，稍慢；纯文本直接读取本地内容。结果卡会标明「文本内容 / 仅文件名 / OCR」，并列出识别文字、金额、事由建议、分类与置信提示。</li>
       <li>核对字段与材料。金额、类型和事由优先以票面标签为准；信息不足时会留空或要求补充，不会编造金额。</li>
-      <li>勾选「填入后自动提交」时：填入原生表单、导入材料，并在有身份、系统校验通过且出现成功提示后才算提交成功。取消勾选时只填表，由你核对后手动提交。</li>
+      <li><b>需要人工复核时：</b>非支持格式（如 PDF / Word / Excel / OFD）、图片 OCR 未能运行或未读到文字、OCR 置信度低于 60%、文本为空或读取失败、材料分类依据不足、凭证未识别到有效金额等情况，会逐份列出具体原因。<b>这时自动提交会被强制取消并锁定，填入也会先被阻止</b>；请对照原件核对，必要时修改分类、事由或金额，确认后勾选「我已人工复核以上内容」。修改分类、事由或金额会使确认失效，需要重新核对；自动提交仍需另行手动勾选。</li>
+      <li>已勾选「填入后自动提交」且通过复核门槛时：填入原生表单、导入材料，并在有身份、系统校验通过且出现成功提示后才算提交成功。未勾选时只填表，由你核对后手动提交。</li>
       <li>提交后的凭证号与审批进度仍在系统的「我的进度」查看。可以在面板里清空本次识别，或收起面板。</li>
     </ol>
   </section>
@@ -70,7 +77,8 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}th,td{pa
     <h2><i>04</i>隐私与权限</h2>
     <ul>
       <li><b>页面范围</b>仅限线上报销域名与本机 <code>localhost</code> / <code>127.0.0.1</code> 调试地址；不读取其他网站。没有 cookies、历史、下载、身份或远程网络请求权限。</li>
-      <li><b>图片只留在当前标签页内存中</b>，用于缩放、深色截图反相和 OCR；不保存到 localStorage / IndexedDB，不上传图片，不调用外部 AI，不含统计或追踪代码。OCR 引擎、WASM 与字库全部来自扩展包内的 vendor 目录。</li>
+      <li><b>图片只留在当前标签页内存中</b>，用于缩放、深色截图反相和 OCR；不保存到 IndexedDB 或 localStorage（仅用 localStorage 记住悬浮入口的位置），不上传图片，不调用外部 AI，不含统计或追踪代码。OCR 引擎、WASM 与字库全部来自扩展包内的 vendor 目录。</li>
+      <li><b>文件夹与 ZIP 也只在当前标签页处理。</b>ZIP 的目录读取、CRC 校验、流式解压和子目录展开都在页面内存中完成，不上传压缩包，也不建立临时服务器。自动跳过 <code>__MACOSX</code>、<code>.DS_Store</code> 等系统文件；加密包、越界路径、不支持的算法或损坏文件会给出提示，不会伪装成有效材料。</li>
       <li><b>只有你点击「填入 / 提交」</b>时，材料才通过原生 input 事件交给报销系统原有逻辑保存。插件不另建服务器、不创建账号。</li>
       <li>不读取、不索取、不硬编码密码、验证码、Cookie、登录令牌或管理员密钥。需要身份登记时只点击系统现有登记入口，由用户自己输入。</li>
     </ul>
@@ -79,9 +87,10 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}th,td{pa
   <section>
     <h2><i>05</i>已知边界与排错</h2>
     <ul>
-      <li><b>识别不全：</b>照片模糊、强反光、手写体、复杂表格、竖排字或过度压缩可能读错；以票面原件为准。</li>
+      <li><b>识别不全：</b>照片模糊、强反光、手写体、复杂表格、竖排字或过度压缩可能读错；以票面原件为准。人工复核只拦截已知不可靠或不可读的结果，不代替对识别正确内容的核验，也不绕过系统自身的必填、身份、金额上限、去重或审核校验。</li>
       <li><b>OCR 加载失败：</b>确认整个 ZIP 完整解压、<code>vendor/tesseract/</code> 文件齐全，在扩展管理页重新加载；某些企业策略会禁用扩展或 WASM，需要管理员允许。</li>
 <li><b>没有自动提交：</b>查看面板提示。常见原因是未登记身份、缺少必交材料、事由/金额为空、未选付款方式、达到 30 份材料上限、重复文件或系统校验退回。付款方式无法判断付款人时请先自己选择，再点「填入并提交」；修正后再试，不要修改脚本绕过校验。</li>
+      <li><b>ZIP / 文件夹边界：</b>只支持未加密的普通 ZIP（Store / Deflate，含常见中文文件名编码）；不直接支持 RAR、7Z、TAR、加密 ZIP、分卷或 ZIP64。单份解压后上限 100 MB、单次总计上限 512 MB、最多 3 层压缩包；单张报销单仍最多 30 份材料，超出的会提示。重复导入的同一来源会自动跳过。文件很多的压缩包建议先拆成若干批次。</li>
       <li><b>文件格式限制：</b>插件不解析 PDF、Office、OFD；可在系统表单中按原功能另附，或截图后识别图片。它也不提供聊天、翻译或语音能力，不连接或消耗其他 AI 的额度。</li>
     </ul>
   </section>
@@ -92,17 +101,19 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}th,td{pa
       <thead><tr><th>文件 / 目录</th><th>作用</th></tr></thead>
       <tbody>
         <tr><td>manifest.json</td><td>Manifest V3 清单、站点范围、脚本顺序与可访问资源白名单</td></tr>
-        <tr><td>core.js</td><td>无依赖、可在 Node 测试的透明规则：文本归一、字段、金额与分类抽取、聚合排序</td></tr>
-        <tr><td>content.js</td><td>独立 Shadow DOM 面板、选文件、离线 OCR、识别结果、原生表单填入与提交结果观察</td></tr>
+        <tr><td>core.js</td><td>无依赖、可在 Node 测试的透明规则：文本归一、字段、金额与分类抽取、人工复核问题清单、聚合排序</td></tr>
+        <tr><td>ingest.js</td><td>无依赖的本地材料入口：文件夹 / 拖放路径归一、ZIP 目录解析、CRC 校验、限量流式解包与嵌套递归，逐份输出独立文件</td></tr>
+        <tr><td>content.js</td><td>独立 Shadow DOM 面板、选文件 / 文件夹 / ZIP、离线 OCR、识别结果、人工复核确认与确认失效重锁、原生表单填入与提交结果观察</td></tr>
         <tr><td>background.js</td><td>只切换当前页的智填面板，不保存业务数据</td></tr>
         <tr><td>panel.css / icons</td><td>熔炉终端风格面板与扩展图标</td></tr>
-        <tr><td>core.test.js</td><td>Node 回归：16 组，覆盖票据、支付截图、文件名、歧义与异常输入</td></tr>
+        <tr><td>core.test.js</td><td>Node 回归：21 组，覆盖票据、支付截图、文件名、歧义与异常输入，以及人工复核触发与确认失效；ingest.test.js 另有 9 组解包回归</td></tr>
+        <tr><td>ingest.test.js</td><td>Node 解包回归：9 组，覆盖文件夹逐文件、ZIP Store / Deflate、中文 / GBK 文件名、嵌套、去重、上限、损坏与伪造大小的压缩包</td></tr>
         <tr><td>vendor/tesseract</td><td>Tesseract.js、worker、WASM 内核、chi_sim + eng 字库及许可证</td></tr>
       </tbody>
     </table>
     <p style="margin-top:12px">OCR 使用 Tesseract.js 及其随附的 WASM / 训练数据构建；许可证全文在包内 <code>licenses/tesseract.js-LICENSE.md</code>（Apache License 2.0）。界面、规则代码与原创图标为本项目资产；Tesseract.js 及训练数据归各自权利人。</p>
   </section>
-  <footer>宸阳书院 · 熔炉终端 / SMARTFILL EXTENSION v1.0.0 · <a href="../../index.html#smartfillCard">返回报销系统设置</a></footer>
+  <footer>宸阳书院 · 熔炉终端 / SMARTFILL EXTENSION v1.2.0 · <a href="../../index.html#smartfillCard">返回报销系统设置</a></footer>
 </main>
 </body>
 </html>

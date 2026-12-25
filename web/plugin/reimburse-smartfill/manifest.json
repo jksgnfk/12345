@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "报销智填助手 · 宸阳书院",
   "short_name": "报销智填",
-  "version": "1.0.0",
-  "description": "在本机识别票据/支付截图，整理报销事由、金额、类型与付款方式并填入报销系统。离线 OCR，不上传材料，不调用外部 AI。",
+  "version": "1.2.0",
+  "description": "在本机逐份识别票据图片、文本及文件夹或 ZIP 内的材料；无法可靠识别或提取的内容须人工复核确认后才能填入。离线处理，不调用外部 AI。",
   "icons": {
     "16": "icons/icon48.png",
     "32": "icons/icon48.png",
@@ -32,6 +32,7 @@
       "js": [
         "vendor/tesseract/tesseract.min.js",
         "core.js",
+        "ingest.js",
         "content.js"
       ],
       "run_at": "document_idle"

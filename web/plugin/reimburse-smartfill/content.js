@@ -7,7 +7,8 @@
   if (window.__cySmartFillLoaded) return;
   window.__cySmartFillLoaded = true;
   var Core = window.CySmartFillCore;
-  if (!Core) return;
+  var Ingest = window.CySmartFillIngest;
+  if (!Core || !Ingest) return;
 
   var IMG_EXT = /^(png|jpe?g|webp|bmp|gif|avif)$/i;
   var TEXT_EXT = /^(txt|md|markdown|csv|json|html?|xml|log)$/i;
@@ -20,9 +21,17 @@
   var state = {
     open: false, busy: false, filling: false, submitted: false,
     results: [], seq: 0, worker: null, workerPromise: null, workerVariant: '',
-    onLog: null, ocrFailed: false, lastBatchNotice: null
+    onLog: null, ocrFailed: false, lastBatchNotice: null, reviewConfirmed: false, autoOptIn: true
   };
   var host, shadow;
+  var POSITION_KEY = 'cySmartFill:position:v1';
+  var POSITION_MARGIN = 8;
+  var DRAG_THRESHOLD = 5;
+  var position = { anchor: null };
+  var drag = null;
+  var suppressFabClickUntil = 0;
+  var positionFrame = 0;
+  var positionObserver = null;
 
   function init() {
     if (!document.getElementById('page-submit')) return;
@@ -36,11 +45,11 @@
     var root = document.createElement('div');
     root.className = 'sf-root';
     root.innerHTML = [
-      '<button class="sf-fab" id="sfFab" type="button" aria-label="打开报销智填助手" aria-expanded="false" aria-controls="sfPanel">',
+      '<button class="sf-fab" id="sfFab" type="button" aria-label="打开报销智填助手" aria-expanded="false" aria-controls="sfPanel" title="点击打开；按住拖动可移动位置">',
       '  <span class="sf-fab-ico">智</span><span>智填<small>SMART FILL</small></span>',
       '</button>',
       '<section class="sf-panel" id="sfPanel" role="dialog" aria-label="报销智填助手" hidden>',
-      '  <header class="sf-head">',
+      '  <header class="sf-head" title="按住可拖动面板位置">',
       '    <div class="sf-mark" aria-hidden="true">智</div>',
       '    <div class="sf-heading"><h2>报销智填助手</h2><p>LOCAL OCR · SMART FILL</p></div>',
       '    <span class="sf-local-pill">本机识别</span>',
@@ -51,11 +60,16 @@
       '      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 5 6v5c0 4.6 2.9 8 7 10 4.1-2 7-5.4 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>',
       '      <span><b>图片只在本机浏览器里识别</b>，不接外部 AI、不发送给任何第三方。点“填入/提交”时，材料才按系统原有流程保存。</span>',
       '    </p>',
-      '    <div class="sf-pick" id="sfPick" role="button" tabindex="0" aria-label="选择或拖入票据、支付截图等材料">',
+      '    <div class="sf-pick" id="sfPick" role="button" tabindex="0" aria-label="选择票据、文件夹或 ZIP 压缩包，也可拖到这里">',
       '      <span class="sf-pick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V5m0 0L7.5 9.5M12 5l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg></span>',
-      '      <span style="min-width:0"><strong>选择票据 / 支付截图，或拖到这里</strong><small>支持 PNG、JPG、WebP；TXT / MD 可读文字</small></span>',
+      '      <span style="min-width:0"><strong>选择票据 / 文件夹，或拖入 ZIP</strong><small>逐份识别包内文件；RAR / 7Z 请先解压</small></span>',
       '      <span class="sf-pick-go">选材料</span>',
-      '      <input id="sfFiles" type="file" multiple hidden accept="image/*,.txt,.md,.markdown,.csv,.json,.html,.htm,.xml,.log,.pdf,.ofd,.doc,.docx,.xls,.xlsx,.ppt,.pptx">',
+      '      <input id="sfFiles" type="file" multiple hidden accept="image/*,.txt,.md,.markdown,.csv,.json,.html,.htm,.xml,.log,.pdf,.ofd,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip">',
+      '    </div>',
+      '    <div class="sf-ingest-tools">',
+      '      <button class="sf-dir-btn" id="sfPickDir" type="button">选择整个文件夹</button>',
+      '      <span>文件夹 / ZIP 会拆开，<b>每一份文件单独识别归类</b></span>',
+      '      <input id="sfDir" type="file" webkitdirectory multiple hidden>',
       '    </div>',
       '    <div class="sf-progress" id="sfProgress" role="status" aria-live="polite" hidden>',
       '      <div class="sf-progress-line"><span id="sfProgressText">准备识别…</span><b id="sfProgressPct">0%</b></div>',
@@ -65,7 +79,7 @@
       '    <div class="sf-results" id="sfResults" hidden></div>',
       '  </div>',
       '  <footer class="sf-foot">',
-      '    <label class="sf-auto"><input type="checkbox" id="sfAutoSubmit" checked><span><strong>填入后自动提交</strong><small>取消勾选 = 只填入表单，由你核对后手动点“提交报销单”。提交前请先完成身份登记。</small></span></label>',
+      '    <label class="sf-auto" id="sfAutoLabel"><input type="checkbox" id="sfAutoSubmit" checked><span><strong>填入后自动提交</strong><small id="sfAutoHint">取消勾选 = 只填入表单，由你核对后手动点“提交报销单”。提交前请先完成身份登记。</small></span></label>',
       '    <div class="sf-actions">',
       '      <button class="sf-btn ghost" id="sfClear" type="button">清空</button>',
       '      <button class="sf-btn primary" id="sfFill" type="button" disabled>填入并提交</button>',
@@ -76,27 +90,171 @@
     ].join('');
     shadow.appendChild(root);
     document.documentElement.appendChild(host);
+    position.anchor = loadSavedPosition();
     bindEvents();
+    applyPosition();
+    if (typeof ResizeObserver !== 'undefined') {
+      positionObserver = new ResizeObserver(scheduleApplyPosition);
+      positionObserver.observe(root);
+    }
+    window.addEventListener('resize', scheduleApplyPosition);
   }
 
   function $(sel) { return shadow ? shadow.querySelector(sel) : null; }
   function $$(sel) { return shadow ? Array.prototype.slice.call(shadow.querySelectorAll(sel)) : []; }
+
+  function loadSavedPosition() {
+    try {
+      var raw = window.localStorage.getItem(POSITION_KEY);
+      if (!raw) return null;
+      var p = JSON.parse(raw);
+      var x = Number(p && p.x), y = Number(p && p.y);
+      if (!isFinite(x) || !isFinite(y)) return null;
+      return { x: x, y: y };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function savePosition() {
+    if (!position.anchor) return;
+    try {
+      window.localStorage.setItem(POSITION_KEY, JSON.stringify({
+        x: Math.round(position.anchor.x), y: Math.round(position.anchor.y)
+      }));
+    } catch (e) { /* 隐私模式或站点禁用存储时，仅在当前页面保持位置 */ }
+  }
+
+  function clampPosition(x, y, w, h) {
+    var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+    var maxX = Math.max(POSITION_MARGIN, vw - w - POSITION_MARGIN);
+    var maxY = Math.max(POSITION_MARGIN, vh - h - POSITION_MARGIN);
+    return {
+      x: Math.min(Math.max(x, POSITION_MARGIN), maxX),
+      y: Math.min(Math.max(y, POSITION_MARGIN), maxY)
+    };
+  }
+
+  function placeRoot(x, y) {
+    var root = $('.sf-root');
+    if (!root) return;
+    root.style.left = Math.round(x) + 'px';
+    root.style.top = Math.round(y) + 'px';
+    root.style.right = 'auto';
+    root.style.bottom = 'auto';
+    root.classList.add('sf-positioned');
+  }
+
+  function applyPosition() {
+    var root = $('.sf-root');
+    if (!root) return;
+    var rect = root.getBoundingClientRect();
+    var x, y;
+    if (position.anchor) {
+      x = position.anchor.x;
+      y = position.anchor.y;
+    } else {
+      var vw = window.innerWidth, insetX = vw <= 520 ? 10 : 22, insetY = vw <= 520 ? 12 : 22;
+      x = vw - rect.width - insetX;
+      y = window.innerHeight - rect.height - insetY;
+    }
+    var p = clampPosition(x, y, rect.width, rect.height);
+    placeRoot(p.x, p.y);
+  }
+
+  function scheduleApplyPosition() {
+    if (positionFrame || drag) return;
+    positionFrame = requestAnimationFrame(function () {
+      positionFrame = 0;
+      if (!drag) applyPosition();
+    });
+  }
+
+  function beginDrag(e, source, handle) {
+    if (drag || e.button !== 0 || e.isPrimary === false) return;
+    if (source === 'panel' && e.target && e.target.closest && e.target.closest('button')) return;
+    var root = $('.sf-root');
+    if (!root) return;
+    var rect = root.getBoundingClientRect();
+    var left = parseFloat(root.style.left), top = parseFloat(root.style.top);
+    drag = {
+      pointerId: e.pointerId, el: handle, source: source,
+      startX: e.clientX, startY: e.clientY,
+      originX: isFinite(left) ? left : rect.left,
+      originY: isFinite(top) ? top : rect.top,
+      width: rect.width, height: rect.height, moved: false
+    };
+    try { if (handle.setPointerCapture) handle.setPointerCapture(e.pointerId); } catch (err) { /* 旧内核回退 */ }
+  }
+
+  function onDragMove(e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+    if (!drag.moved) {
+      if (Math.sqrt(dx * dx + dy * dy) < DRAG_THRESHOLD) return;
+      drag.moved = true;
+      var root = $('.sf-root');
+      if (root) root.classList.add('sf-dragging');
+    }
+    if (e.cancelable) e.preventDefault();
+    var p = clampPosition(drag.originX + dx, drag.originY + dy, drag.width, drag.height);
+    position.anchor = { x: p.x, y: p.y };
+    placeRoot(p.x, p.y);
+  }
+
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    var d = drag;
+    drag = null;
+    var root = $('.sf-root');
+    if (root) root.classList.remove('sf-dragging');
+    try {
+      if (d.el.hasPointerCapture && d.el.hasPointerCapture(d.pointerId)) d.el.releasePointerCapture(d.pointerId);
+    } catch (err) { /* 忽略已释放的指针 */ }
+    if (d.moved) {
+      savePosition();
+      if (d.source === 'fab') {
+        suppressFabClickUntil = Date.now() + 350;
+        setTimeout(function () { suppressFabClickUntil = 0; }, 400);
+      }
+    }
+  }
+
   function setOpen(open) {
     state.open = !!open;
     var root = $('.sf-root');
     root.classList.toggle('open', state.open);
     $('#sfPanel').hidden = !state.open;
     $('#sfFab').setAttribute('aria-expanded', state.open ? 'true' : 'false');
+    applyPosition();
     if (state.open) setTimeout(function () { var c = $('#sfClose'); if (c) c.focus({ preventScroll: true }); }, 30);
     else setTimeout(function () { var f = $('#sfFab'); if (f) f.focus({ preventScroll: true }); }, 10);
   }
 
   function bindEvents() {
-    $('#sfFab').addEventListener('click', function () { setOpen(true); });
+    var fab = $('#sfFab'), head = $('#sfPanel .sf-head');
+    fab.addEventListener('click', function (e) {
+      if (Date.now() < suppressFabClickUntil) {
+        e.preventDefault(); e.stopPropagation();
+        return;
+      }
+      setOpen(true);
+    });
+    fab.addEventListener('pointerdown', function (e) { beginDrag(e, 'fab', fab); });
+    head.addEventListener('pointerdown', function (e) { beginDrag(e, 'panel', head); });
+    window.addEventListener('pointermove', onDragMove, { passive: false });
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
     $('#sfClose').addEventListener('click', function () { if (!state.busy && !state.filling) setOpen(false); });
     $('#sfPick').addEventListener('click', function () { if (!state.busy && !state.filling) $('#sfFiles').click(); });
     $('#sfPick').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !state.busy && !state.filling) { e.preventDefault(); $('#sfFiles').click(); } });
+    $('#sfPickDir').addEventListener('click', function () { if (!state.busy && !state.filling) $('#sfDir').click(); });
     $('#sfFiles').addEventListener('change', function (e) {
+      var files = Array.prototype.slice.call(e.target.files || []);
+      e.target.value = '';
+      if (files.length) handleFiles(files);
+    });
+    $('#sfDir').addEventListener('change', function (e) {
       var files = Array.prototype.slice.call(e.target.files || []);
       e.target.value = '';
       if (files.length) handleFiles(files);
@@ -108,18 +266,34 @@
     ['dragleave', 'dragend'].forEach(function (name) {
       pick.addEventListener(name, function (e) { e.preventDefault(); e.stopPropagation(); pick.classList.remove('sf-drag'); });
     });
-    pick.addEventListener('drop', function (e) {
+    pick.addEventListener('drop', async function (e) {
       e.preventDefault(); e.stopPropagation(); pick.classList.remove('sf-drag');
       if (state.busy || state.filling) return;
-      var files = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
-      if (files.length) handleFiles(files);
+      try {
+        var dropped = await collectDroppedSources(e.dataTransfer);
+        if (dropped.items.length || dropped.warnings.length) handleFiles(dropped.items, { preWarnings: dropped.warnings });
+        else showNotice('warn', '没有检测到文件', '请拖入具体文件、文件夹或标准 ZIP 压缩包，并在提示出现后松手。');
+      } catch (dropErr) {
+        showNotice('error', '读取拖入内容失败', ((dropErr && dropErr.message) || String(dropErr || '未知错误')) + '。可改用“选材料”或“选择整个文件夹”。');
+      }
     });
-    $('#sfAutoSubmit').addEventListener('change', updateButtons);
+    $('#sfAutoSubmit').addEventListener('change', function (e) { state.autoOptIn = !!e.target.checked; updateButtons(); });
     $('#sfClear').addEventListener('click', clearAll);
     $('#sfFill').addEventListener('click', fillSystemForm);
     $('#sfResults').addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'sfReviewConfirm') {
+        state.reviewConfirmed = !!e.target.checked;
+        syncReviewUi(true);
+        return;
+      }
       var sel = e.target.closest ? e.target.closest('select[data-sf-cat]') : null;
-      if (!sel) return;
+      if (!sel) {
+        if (state.reviewConfirmed && e.target.closest && e.target.closest('.sf-summary')) {
+          state.reviewConfirmed = false;
+          syncReviewUi(false);
+        }
+        return;
+      }
       var id = Number(sel.getAttribute('data-sf-id')), key = sel.value;
       var r = state.results.find(function (x) { return x.id === id; });
       if (!r || !Core.MAT_LABELS[key]) return;
@@ -128,6 +302,15 @@
       var chip = card && card.querySelector('.sf-chip.cat');
       if (chip) { chip.textContent = Core.MAT_LABELS[key]; chip.classList.remove('low'); }
       r.manualCategory = true;
+      if (state.reviewConfirmed) state.reviewConfirmed = false;
+      syncReviewUi(false);
+    });
+    $('#sfResults').addEventListener('input', function (e) {
+      if (!state.reviewConfirmed) return;
+      if (e.target && e.target.closest && e.target.closest('.sf-summary')) {
+        state.reviewConfirmed = false;
+        syncReviewUi(false);
+      }
     });
     $('#sfNotice').addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('[data-sf-action]') : null;
@@ -146,13 +329,19 @@
   function updateButtons() {
     if (!shadow) return;
     var fill = $('#sfFill'), clear = $('#sfClear'), pick = $('#sfPick'), files = $('#sfFiles'), auto = $('#sfAutoSubmit');
+    var pickDir = $('#sfPickDir'), dir = $('#sfDir');
     if (!fill) return;
     var has = state.results.length > 0;
     fill.disabled = state.busy || state.filling || !has || state.submitted;
     clear.disabled = state.busy || state.filling || (!has && !state.submitted);
     pick.classList.toggle('sf-disabled', state.busy || state.filling);
     files.disabled = state.busy || state.filling;
-    auto.disabled = state.busy || state.filling || state.submitted;
+    if (pickDir) pickDir.disabled = state.busy || state.filling;
+    if (dir) dir.disabled = state.busy || state.filling;
+    var reviewPending = collectReviewItems().length > 0 && !state.reviewConfirmed;
+    auto.disabled = state.busy || state.filling || state.submitted || reviewPending;
+    var autoLabel = $('#sfAutoLabel');
+    if (autoLabel) autoLabel.classList.toggle('sf-auto-locked', reviewPending);
     if (state.busy) fill.textContent = '正在识别…';
     else if (state.filling) fill.textContent = '正在处理…';
     else if (state.submitted) fill.textContent = '已提交 ✓';
@@ -200,6 +389,130 @@
   }
   function isTextFile(file) {
     return TEXT_EXT.test(extOf(file.name)) || /^text\/(plain|markdown|csv)$/i.test(file.type || '');
+  }
+
+  function readEntryFile(entry) {
+    return new Promise(function (resolve, reject) { entry.file(resolve, reject); });
+  }
+  function readDirectoryBatch(reader) {
+    return new Promise(function (resolve, reject) { reader.readEntries(resolve, reject); });
+  }
+  async function collectDroppedEntry(entry, prefix, out, warnings) {
+    var path = prefix ? prefix + '/' + entry.name : entry.name;
+    if (entry.isFile) {
+      try {
+        var file = await readEntryFile(entry);
+        if (file) out.push({ file: file, path: path });
+      } catch (e) {
+        warnings.push('「' + path + '」无法读取：' + ((e && e.message) || e || '权限不足'));
+      }
+    } else if (entry.isDirectory) {
+      try {
+        var reader = entry.createReader(), children = [], batch;
+        do {
+          batch = await readDirectoryBatch(reader);
+          if (batch && batch.length) children = children.concat(Array.prototype.slice.call(batch));
+        } while (batch && batch.length);
+        children.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'zh-CN'); });
+        for (var i = 0; i < children.length; i++) await collectDroppedEntry(children[i], path, out, warnings);
+      } catch (e2) {
+        warnings.push('文件夹「' + path + '」无法读取：' + ((e2 && e2.message) || e2 || '权限不足'));
+      }
+    }
+  }
+  async function collectDroppedSources(dt) {
+    var files = Array.prototype.slice.call((dt && dt.files) || []);
+    var rawItems = Array.prototype.slice.call((dt && dt.items) || []);
+    var roots = [], warnings = [], items = [];
+    // 必须在 drop 事件同步阶段取得 entry，之后 DataTransfer 会失效。
+    for (var i = 0; i < rawItems.length; i++) {
+      var item = rawItems[i];
+      if (!item || item.kind !== 'file' || typeof item.webkitGetAsEntry !== 'function') continue;
+      try {
+        var root = item.webkitGetAsEntry();
+        if (root) roots.push(root);
+      } catch (e) {
+        warnings.push('拖入项目无法读取：' + ((e && e.message) || e || '浏览器未授权'));
+      }
+    }
+    if (roots.length) {
+      for (var j = 0; j < roots.length; j++) await collectDroppedEntry(roots[j], '', items, warnings);
+      return { items: items, warnings: warnings };
+    }
+    return { items: files.map(function (file) { return { file: file, path: file.webkitRelativePath || file.name }; }), warnings: warnings };
+  }
+  function warningSummary(list, max) {
+    var uniq = [];
+    (list || []).forEach(function (x) { var s = String(x || '').trim(); if (s && uniq.indexOf(s) < 0) uniq.push(s); });
+    var text = uniq.slice(0, max || 4).join('；');
+    if (uniq.length > (max || 4)) text += '；另有 ' + (uniq.length - (max || 4)) + ' 条提示';
+    return text;
+  }
+
+  function collectReviewItems() {
+    var items = [];
+    (state.results || []).forEach(function (r) {
+      var issues = Core.reviewIssues ? Core.reviewIssues(r) : [];
+      (issues || []).forEach(function (it) {
+        items.push({ id: r.id, name: r.name, key: it.key, label: it.label });
+      });
+    });
+    return items;
+  }
+
+  function reviewHtml(items, confirmed) {
+    if (!items.length) {
+      return [
+        '<section class="sf-review ok" id="sfReview" aria-live="polite">',
+        '  <div class="sf-review-head"><strong>材料内容已读取</strong><span>无需强制复核</span></div>',
+        '  <p class="sf-review-lead">本机已读到可用内容，分类有明确依据；仍请在提交前核对原件与表单。</p>',
+        '</section>'
+      ].join('');
+    }
+    var groups = [];
+    items.forEach(function (it) {
+      var g = groups.find(function (x) { return x.id === it.id; });
+      if (!g) { g = { id: it.id, name: it.name, labels: [] }; groups.push(g); }
+      if (g.labels.indexOf(it.label) < 0) g.labels.push(it.label);
+    });
+    var rows = groups.map(function (g) {
+      return '<li><b>' + esc(g.name) + '</b><span>' + esc(g.labels.join('；')) + '</span></li>';
+    }).join('');
+    return [
+      '<section class="sf-review ' + (confirmed ? 'done' : 'warn') + '" id="sfReview" aria-live="polite">',
+      '  <div class="sf-review-head"><strong>' + (confirmed ? '人工复核已确认' : '需要人工复核') + '</strong><span>' + groups.length + ' 份材料 · ' + items.length + (confirmed ? ' 项已核对' : ' 项待核对') + '</span></div>',
+      '  <p class="sf-review-lead">' + (confirmed
+        ? '你已确认已对照原件核对。若要自动提交，还需在下方主动勾选“填入后自动提交”；修改表单或材料分类后需要重新确认。'
+        : '以下内容无法在本机可靠识别或提取。未完成复核前不会填入或提交，自动提交选项也会锁定。请对照原件核对，必要时调整分类或直接填写表单。') + '</p>',
+      '  <ul class="sf-review-list">' + rows + '</ul>',
+      '  <label class="sf-review-confirm"><input type="checkbox" id="sfReviewConfirm"' + (confirmed ? ' checked' : '') + '>',
+      '    <span><strong>我已人工复核以上内容</strong><small>已核对原件与识别结果，并确认表单信息无误</small></span>',
+      '  </label>',
+      '</section>'
+    ].join('');
+  }
+
+  function syncReviewUi(refocus) {
+    var items = collectReviewItems();
+    var box = $('#sfReview');
+    if (box) box.outerHTML = reviewHtml(items, state.reviewConfirmed);
+    var pending = items.length > 0 && !state.reviewConfirmed;
+    if (!pending) {
+      var notice = $('#sfNotice'), noticeTitle = notice && notice.querySelector('b');
+      if (notice && !notice.hidden && noticeTitle && noticeTitle.textContent === '请先完成人工复核') hideNotice();
+    }
+    var auto = $('#sfAutoSubmit'), hint = $('#sfAutoHint');
+    if (pending) {
+      if (auto) auto.checked = false;
+      if (hint) hint.textContent = '存在待复核内容：请先勾选上方“我已人工复核”，确认后才能选择自动提交。';
+    } else if (hint) {
+      hint.textContent = '取消勾选 = 只填入表单，由你核对后手动点“提交报销单”。提交前请先完成身份登记。';
+    }
+    if (refocus) {
+      var cb = $('#sfReviewConfirm');
+      if (cb) cb.focus({ preventScroll: true });
+    }
+    updateButtons();
   }
 
   async function prepareImage(file) {
@@ -310,38 +623,55 @@
 
   function clearResultsOnly() {
     state.results.forEach(function (r) { if (r.previewUrl) { try { URL.revokeObjectURL(r.previewUrl); } catch (e) { } } });
-    state.results = []; state.submitted = false;
+    state.results = []; state.submitted = false; state.reviewConfirmed = false;
+    var auto = $('#sfAutoSubmit'); if (auto) auto.checked = state.autoOptIn;
     var box = $('#sfResults'); if (box) { box.hidden = true; box.innerHTML = ''; }
   }
   function clearAll() {
     if (state.busy || state.filling) return;
     clearResultsOnly();
     hideNotice(); $('#sfProgress').hidden = true;
-    updateButtons();
+    syncReviewUi(false);
   }
 
-  async function handleFiles(incoming) {
+  async function handleFiles(incoming, options) {
     if (state.busy || state.filling) return;
     if (!incoming || !incoming.length) return;
     if (state.submitted) clearResultsOnly();
     hideNotice();
-    var fresh = [];
-    incoming.forEach(function (f) {
-      var same = state.results.some(function (r) { return r.file && r.file.name === f.name && r.file.size === f.size && r.file.lastModified === f.lastModified; });
-      if (!same) fresh.push(f);
-    });
-    if (!fresh.length) { showNotice('info', '这些文件已经识别过', '可以直接核对下方结果；若要重新识别，请先点“清空”。'); return; }
     var capacity = Math.max(0, 30 - state.results.length);
-    var truncated = Math.max(0, fresh.length - capacity);
-    fresh = fresh.slice(0, capacity);
-    if (!fresh.length) { showNotice('warn', '已达到 30 份材料上限', '系统单张报销单最多 30 份材料，请先提交或移除部分材料。'); return; }
+    if (!capacity) { showNotice('warn', '已达到 30 份材料上限', '系统单张报销单最多 30 份材料，请先提交或移除部分材料。'); return; }
     state.busy = true; state.ocrFailed = false; state.lastBatchNotice = null;
     updateButtons();
-    setProgress(1, '准备本地识别…');
+    setProgress(1, '正在拆解文件夹与压缩包…');
+    await nextFrame();
+    var batch;
+    try {
+      batch = await Ingest.expandSources(incoming, {
+        maxFiles: capacity,
+        existingKeys: state.results.map(function (r) { return r.sourceKey; }).filter(Boolean)
+      });
+    } catch (err0) {
+      state.busy = false; updateButtons(); $('#sfProgress').hidden = true;
+      showNotice('error', '读取所选材料失败', ((err0 && err0.message) || String(err0 || '未知错误')) + '。请检查文件后重试。');
+      return;
+    }
+    var fresh = batch.items;
+    var warnings = [].concat((options && options.preWarnings) || [], batch.warnings || []);
+    if (batch.overflowWarnings) warnings.push('另有 ' + batch.overflowWarnings + ' 条提示未展开');
+    if (!fresh.length) {
+      state.busy = false; updateButtons(); $('#sfProgress').hidden = true;
+      if (warnings.length) showNotice('warn', '没有可分析的材料', warningSummary(warnings, 5));
+      else if (batch.duplicates) showNotice('info', '这些文件已经识别过', '可以直接核对下方结果；若要重新识别，请先点“清空”。');
+      else showNotice('warn', '没有找到可分析的文件', '请选择具体文件，或包含文件的标准 ZIP / 文件夹。');
+      return;
+    }
     var totalAll = state.results.length + fresh.length;
     var baseDone = state.results.length;
+    // 新增材料会改变复核范围：之前对旧材料的确认不能沿用到这一批。
+    state.reviewConfirmed = false;
     for (var i = 0; i < fresh.length; i++) {
-      var file = fresh[i], idx = baseDone + i;
+      var material = fresh[i], file = material.file, idx = baseDone + i;
       setProgress((idx / totalAll) * 100, '读取材料 ' + (idx + 1) + '/' + totalAll + '：' + file.name.slice(0, 24));
       var text = '', ocrUsed = false, note = '', errMsg = '', ocrConfidence = 0;
       try {
@@ -361,7 +691,7 @@
         } else if (isTextFile(file)) {
           text = await readTextFile(file); note = '已读取文本内容辅助判断。';
         } else {
-          note = '该格式不在本机 OCR 支持范围，只按文件名判断；系统仍可接收并导入该材料。';
+          note = '该格式不在本机 OCR 支持范围，本份只按文件名判断；系统仍可接收并导入该材料。';
         }
       } catch (err2) {
         errMsg = (err2 && err2.message) ? err2.message : String(err2 || '读取失败');
@@ -369,6 +699,8 @@
       }
       var result = Core.analyzeText({ name: file.name, text: text, ocrUsed: ocrUsed });
       result.id = ++state.seq; result.file = file; result.note = note; result.error = errMsg;
+      result.sourceKey = material.sourceKey || ''; result.sourcePath = material.displayPath || material.path || file.name;
+      result.textRead = !ocrUsed && isTextFile(file) && text.trim().length > 0;
       result.ocrConfidence = ocrConfidence; result.previewUrl = isImageFile(file) ? URL.createObjectURL(file) : '';
       state.results.push(result);
       setProgress(((idx + 1) / totalAll) * 100, '已分析：' + file.name.slice(0, 26));
@@ -378,9 +710,14 @@
     setProgress(100, '识别完成，请核对下方结果');
     renderResults();
     updateButtons();
-    var kind = state.ocrFailed ? 'warn' : 'success';
-    var title = state.ocrFailed ? '识别完成（部分仅按文件名）' : '识别完成，请核对后填入';
-    var body = '共分析 ' + fresh.length + ' 份新材料' + (truncated ? '；另有 ' + truncated + ' 份超过 30 份上限未加入' : '') + '。';
+    var kind = (state.ocrFailed || warnings.length) ? 'warn' : 'success';
+    var title = state.ocrFailed ? '识别完成（部分仅按文件名）' : (warnings.length ? '识别完成，请核对提示' : '识别完成，请核对后填入');
+    var parts = ['共逐份分析 ' + fresh.length + ' 份新材料'];
+    if (batch.archives) parts.push('已拆解 ' + batch.archives + ' 个压缩包');
+    if (batch.duplicates) parts.push('跳过 ' + batch.duplicates + ' 份已导入或重复的材料');
+    if (batch.truncated) parts.push('另有 ' + batch.truncated + ' 份超过 30 份上限未加入');
+    var body = parts.join('；') + '。';
+    if (warnings.length) body += ' 注意：' + warningSummary(warnings, 4) + '。';
     if (state.ocrFailed) body += ' OCR 引擎未能启动，可改用 TXT 文字清单，或手动修改分类与金额。';
     state.lastBatchNotice = { kind: kind, title: title, body: body };
     setTimeout(function () { $('#sfProgress').hidden = true; if (!state.filling && state.lastBatchNotice) showNotice(kind, title, body); }, 280);
@@ -419,9 +756,10 @@
         '    <div class="sf-thumb">' + thumb + '</div>',
         '    <div class="sf-file-main">',
         '      <div class="sf-file-name" title="' + esc(r.name) + '">' + esc(r.name) + '</div>',
+        (r.sourcePath && r.sourcePath !== r.name ? '      <div class="sf-file-origin" title="' + esc(r.sourcePath) + '">来源：' + esc(r.sourcePath) + '</div>' : ''),
         '      <div class="sf-file-meta">',
         '        <span class="sf-chip cat' + (c.confidence === 'low' ? ' low' : '') + '">' + esc(c.label) + '</span>',
-        '        <span class="sf-chip ' + (r.ocrUsed ? 'ocr' : 'noocr') + '">' + (r.ocrUsed ? (r.ocrConfidence ? 'OCR ' + Math.round(r.ocrConfidence) + '%' : '本机 OCR') : '仅文件名') + '</span>',
+        '        <span class="sf-chip ' + (r.ocrUsed ? 'ocr' : (r.textRead ? 'text' : 'noocr')) + '">' + (r.ocrUsed ? (r.ocrConfidence ? 'OCR ' + Math.round(r.ocrConfidence) + '%' : '本机 OCR') : (r.textRead ? '文本内容' : '仅文件名')) + '</span>',
         '        <span class="sf-chip">' + (r.ocrUsed ? '判断 ' + confLabel(c.confidence) : '判断 ' + confLabel(c.confidence)) + '</span>',
         '      </div>',
         '    </div>',
@@ -446,6 +784,7 @@
 
     box.innerHTML = [
       '<div class="sf-result-head"><h3>识别材料与提取结果</h3><span class="sf-result-count">' + n + ' FILES</span></div>',
+      reviewHtml(collectReviewItems(), state.reviewConfirmed),
       '<div class="sf-files">' + fileHtml + '</div>',
       '<div class="sf-summary">',
       '  <div class="sf-summary-head"><h3>整理为报销表单</h3><span>先核对，再填入</span></div>',
@@ -460,7 +799,7 @@
       '</div>'
     ].join('');
     box.hidden = false;
-    updateButtons();
+    syncReviewUi(false);
   }
 
   // 通过原生 setter 填值，确保页面自己的 input/change 监听能够收到。
@@ -522,6 +861,15 @@
 
   async function fillSystemForm() {
     if (state.filling || state.busy || state.submitted || !state.results.length) return;
+    var pendingReview = collectReviewItems();
+    if (pendingReview.length && !state.reviewConfirmed) {
+      showNotice('warn', '请先完成人工复核', '有 ' + pendingReview.length + ' 项内容无法可靠识别或需要确认。请对照原件核对，并在识别结果中勾选“我已人工复核以上内容”，再填入表单。');
+      var reviewBox = $('#sfReview');
+      if (reviewBox && reviewBox.scrollIntoView) { try { reviewBox.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e0) { } }
+      var reviewCb = $('#sfReviewConfirm');
+      if (reviewCb) reviewCb.focus({ preventScroll: true });
+      return;
+    }
     var reasonEl = $('#sfReason'), totalEl = $('#sfTotal'), typeEl = $('#sfType'), payEl = $('#sfPay'), clothEl = $('#sfClothing'), noteEl = $('#sfNote');
     var reason = (reasonEl.value || '').trim();
     var rawTotal = (totalEl.value || '').trim().replace(/[,，\s]/g, '').replace(/^¥/, '');
