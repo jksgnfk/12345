@@ -1167,7 +1167,16 @@ function sameOrigin(req) {
   if (!o || o === 'null') return !o;                // curl / 同源旧浏览器不发 Origin；null 来源拒绝
   try {
     var u = new URL(o), host = String(req.headers.host || '');
-    return u.host === host && /^https?:$/.test(u.protocol);
+    if (!/^https?:$/.test(u.protocol)) return false;
+    if (u.host === host) return true;
+    /* 托管网关可能把上游 Host 改成容器内网地址。只信任本应用部署的明确公开来源，
+     * 不信任客户端可自行附加的 X-Forwarded-Host。下面常量与 WorkBuddy 分享域名一致。 */
+    var publicOrigins = String(process.env.CY_PUBLIC_ORIGINS || 'https://reimburse-workbench-68980.app.workbuddy.host')
+      .split(',').map(function (s) { return s.trim().replace(/\/$/, ''); }).filter(Boolean);
+    for (var i = 0; i < publicOrigins.length; i++) {
+      try { if (new URL(publicOrigins[i]).origin === u.origin) return true; } catch (e) { }
+    }
+    return false;
   } catch (e) { return false; }
 }
 
