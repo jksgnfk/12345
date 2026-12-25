@@ -21,6 +21,36 @@
     });
   }
   function toast(m) { if (window.CyToast) window.CyToast(m); }
+  /* 筛选条件记忆：本机 localStorage，模块内独立，不记忆数据只记忆取值 */
+  var K_CAL_FILTER = 'cy_web_v2_cal_filters';
+  var CAL_FILTER_IDS = ['calMyQ', 'calMyDept', 'calMyStatus', 'calAuditQ', 'calAuditDept', 'calFilter',
+    'matMyQ', 'matMyDept', 'matMyCat', 'matAuditQ', 'matAuditDept', 'matAuditCat'];
+  function calFilterState() {
+    try { var s = JSON.parse(localStorage.getItem(K_CAL_FILTER) || 'null'); if (s && typeof s === 'object') return s; } catch (e) { }
+    return {};
+  }
+  function calFilterSave(id) {
+    var el = $(id); if (!el) return;
+    var s = calFilterState(); s[id] = el.value;
+    try { localStorage.setItem(K_CAL_FILTER, JSON.stringify(s)); } catch (e) { }
+  }
+  function calFilterRestore() {
+    var s = calFilterState();
+    CAL_FILTER_IDS.forEach(function (id) {
+      var el = $(id);
+      if (el && Object.prototype.hasOwnProperty.call(s, id)) {
+        if (el.tagName === 'SELECT' && s[id] !== '' && !el.querySelector('option[value="' + String(s[id]).replace(/"/g, '') + '"]')) return;
+        el.value = s[id];
+      }
+    });
+    if (s.calFilter) S.filter = s.calFilter;
+  }
+  function calFilterClear() {
+    try { localStorage.removeItem(K_CAL_FILTER); } catch (e) { }
+    CAL_FILTER_IDS.forEach(function (id) { var el = $(id); if (el && el.tagName === 'INPUT') el.value = ''; });
+    S.filter = 'all';
+    render(); renderMat();
+  }
   function cut(v, n) { return String(v == null ? '' : v).slice(0, n); }
   function pad(n) { return n < 10 ? '0' + n : String(n); }
   function fmt(t) {
@@ -159,7 +189,14 @@
     var s = it.status;
     if (s === 'approved') return '<span class="tag s4">通过</span>';
     if (s === 'rejected') return '<span class="tag rj">已驳回</span>';
-    return '<span class="tag s0">待受理</span>';
+    return '<span class="tag s0">待受理</span>' + staleTag(it);
+  }
+  /* 待受理项目滞留天数：从提交时间算起，≥7 天标红催办（只读派生） */
+  function staleTag(it) {
+    if (it.status !== 'pending' || !it.createdAt) return '';
+    var d = Math.max(0, Math.floor((Date.now() - Number(it.createdAt)) / 86400000));
+    if (!d) return '';
+    return '<span class="stale' + (d >= 7 ? ' over' : '') + '">' + (d >= 7 ? '⚠ 滞留 ' + d + ' 天' : '滞留 ' + d + ' 天') + '</span>';
   }
   function fileLinks(it) {
     var fs = it.files || [];
@@ -171,18 +208,73 @@
     }).join('');
   }
   function mine(it) { return it.cid && it.cid === S.cid; }
+  function val(id) { var el = $(id); return el ? String(el.value || '').trim() : ''; }
+  function deptOf(it) { return String(it.dept || '').trim() || '未填写'; }
+  function fillSelect(id, values, allLabel) {
+    var el = $(id); if (!el) return;
+    var cur = el.value;
+    var html = '<option value="">' + esc(allLabel) + '</option>' + values.map(function (v) {
+      return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
+    }).join('');
+    if (el.innerHTML !== html) { el.innerHTML = html; el.value = cur; }
+  }
+  function syncFilterOptions() {
+    var cd = [], md = [];
+    S.items.forEach(function (x) { var d = deptOf(x); if (cd.indexOf(d) < 0) cd.push(d); });
+    M.items.forEach(function (x) { var d = deptKey(x); if (md.indexOf(d) < 0) md.push(d); });
+    cd.sort(); md.sort();
+    fillSelect('calMyDept', cd, '全部部门');
+    fillSelect('calAuditDept', cd, '全部部门');
+    fillSelect('matMyDept', md, '全部部门');
+    fillSelect('matAuditDept', md, '全部部门');
+    if (SPEC) {
+      var cats = SPEC.CATS.map(function (c) { return c.label; });
+      fillSelect('matMyCat', cats, '全部类别');
+      fillSelect('matAuditCat', cats, '全部类别');
+    }
+    calFilterRestore();
+  }
+  /* 行事历审核端筛选：状态 + 部门 + 关键词（仅作用于审核列表） */
   function filtered() {
-    if (S.filter === 'pending') return S.items.filter(function (x) { return x.status === 'pending'; });
-    if (S.filter === 'approved') return S.items.filter(function (x) { return x.status === 'approved'; });
-    if (S.filter === 'rejected') return S.items.filter(function (x) { return x.status === 'rejected'; });
-    return S.items;
+    var q = val('calAuditQ').toLowerCase(), d = val('calAuditDept');
+    return S.items.filter(function (x) {
+      if (S.filter === 'pending' && x.status !== 'pending') return false;
+      if (S.filter === 'approved' && x.status !== 'approved') return false;
+      if (S.filter === 'rejected' && x.status !== 'rejected') return false;
+      if (d && deptOf(x) !== d) return false;
+      if (q && [x.reason, x.need, x.from, x.dept].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+  }
+  /* 行事历提交端筛选：部门 + 状态 + 关键词（独立于审核端） */
+  function myFiltered() {
+    var q = val('calMyQ').toLowerCase(), d = val('calMyDept'), st = val('calMyStatus');
+    return S.items.filter(function (x) {
+      if (d && deptOf(x) !== d) return false;
+      if (st && x.status !== st) return false;
+      if (q && [x.reason, x.need, x.from, x.dept].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+  }
+  /* 配套材料筛选：提交端 / 审核端各自独立，互不串扰 */
+  function matFiltered(hostId) {
+    var prefix = hostId === 'matMyList' ? 'matMy' : 'matAudit';
+    var q = val(prefix + 'Q').toLowerCase(), d = val(prefix + 'Dept'), c = val(prefix + 'Cat');
+    return M.items.filter(function (it) {
+      if (d && deptKey(it) !== d) return false;
+      if (c && catLabel(it) !== c) return false;
+      if (q && [it.name, it.from, it.dept].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
   }
   function render() {
     var list = S.items.slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
-    /* 提交页：显示全部提交，便于查看进度；自己的行标出「我提交的」 */
+    syncFilterOptions();
+    /* 提交页：按提交端自己的条件筛选；自己的行标出「我提交的」 */
     var mt = $('calMyList');
     if (mt) {
-      mt.innerHTML = list.map(function (it) {
+      var ml = myFiltered();
+      mt.innerHTML = ml.map(function (it) {
         return '<tr>' +
           '<td><input type="checkbox" class="calchk" data-cal="sel" data-id="' + esc(it.id) + '"' +
           (S.sel[it.id] ? ' checked' : '') + '></td>' +
@@ -195,8 +287,8 @@
           '<td>' + (it.rejectReason ? '<span class="cal-rj">' + esc(cut(it.rejectReason, 40)) + '</span>' : '—') + '</td>' +
           '<td class="cal-time">' + fmt(it.createdAt) + '</td></tr>';
       }).join('');
-      var me = $('calMyEmpty'); if (me) me.hidden = list.length > 0;
-      var mc = $('calMyCount'); if (mc) mc.textContent = list.length + ' 项';
+      var me = $('calMyEmpty'); if (me) me.hidden = ml.length > 0;
+      var mc = $('calMyCount'); if (mc) mc.textContent = ml.length + ' 项';
     }
 
     var pend = list.filter(function (x) { return x.status === 'pending'; }).length;
@@ -240,7 +332,7 @@
   function syncSelAll() {
     ['calSubmitSelAll', 'calAuditSelAll'].forEach(function (id) {
       var box = $(id); if (!box) return;
-      var list = id === 'calAuditSelAll' ? filtered() : S.items;
+      var list = id === 'calAuditSelAll' ? filtered() : myFiltered();
       box.checked = list.length > 0 && list.every(function (x) { return !!S.sel[x.id]; });
     });
   }
@@ -306,7 +398,38 @@
     if (!S.rejectId) return;
     var r = (($('calRejectReason') || {}).value || '').trim();
     if (!r) { toast('驳回必须填写理由'); return; }
+    /* 批量驳回：S.rejectId 为 '__batch__' 时走批量接口 */
+    if (S.rejectId === '__batch__') {
+      var ids = selectedIds();
+      S.rejectId = '';
+      batchDecide(ids, 'reject', r);
+      return;
+    }
     decide(S.rejectId, 'reject', r);
+  }
+  /* 批量审核：对勾选的待受理项目统一通过 / 驳回，服务端按统一理由逐条留痕。
+   * 非待受理项目由服务端自动跳过并在结果中反馈。 */
+  function batchDecide(ids, decision, reason) {
+    if (!needKey() || S.busy) return;
+    if (!ids || !ids.length) { toast('请先勾选要审核的项目'); return; }
+    S.busy = true;
+    api({ action: 'batchDecide', key: S.key, ids: ids, decision: decision, reason: reason || '' })
+      .then(function (j) {
+        var msg = (decision === 'approve' ? '已批量通过 ' : '已批量驳回 ') + (j.changed || ids.length) + ' 项';
+        if (j.skipped) msg += '，跳过 ' + j.skipped + ' 项';
+        toast(msg);
+        var box = $('calRejectBox'); if (box) box.hidden = true;
+        Object.keys(S.sel).forEach(function (k) { delete S.sel[k]; });
+        return refresh(true);
+      }).catch(function (e) { toast('批量审核失败：' + e.message); })
+      .then(function () { S.busy = false; });
+  }
+  function batchRejectOpen() {
+    if (!needKey()) return;
+    if (!selectedIds().length) { toast('请先勾选要批量驳回的项目'); return; }
+    S.rejectId = '__batch__';
+    var box = $('calRejectBox');
+    if (box) { box.hidden = false; var t = $('calRejectReason'); if (t) { t.value = ''; t.focus(); } }
   }
   function remove(ids) {
     if (!needKey() || !ids.length) { if (!ids.length) toast('请先勾选要删除的项目'); return; }
@@ -415,10 +538,10 @@
   var MAT_API = './api/calendar/material';
   var MAT_CHUNK = 1024 * 1024;
   var MAT_MAX = 300 * 1024 * 1024;
-  var M = { items: [], rev: 0, busy: false, sel: {}, loading: false };
+  var M = { items: [], rev: 0, busy: false, sel: {}, loading: false, openDepts: {}, allOpen: false };
   var SPEC = (typeof window !== 'undefined' && window.CyMatSpec) || null;
   var CAT_KEYS = ['roster', 'photos', 'plan', 'other'];
-  var CNT_IDS = { roster: 'matCntRoster', photos: 'matCntPhotos', plan: 'matCntPlan', other: 'matCntOther' };
+  var CNT_IDS = { roster: 'matDropRoster', photos: 'matDropPhotos', plan: 'matDropPlan', other: 'matDropOther' };
 
   function matApi(body) {
     return fetch(MAT_API, {
@@ -468,6 +591,8 @@
   }
   function catKey(it) { return SPEC ? SPEC.catKey(it) : 'other'; }
   function catLabel(it) { return SPEC ? SPEC.labelOf(it) : '其他'; }
+  /* 部门（即用户语境下的「项目」）：提交部门留空时记为「未填写」 */
+  function deptKey(it) { return String(it.dept || '').trim() || '未填写'; }
   function matTag(it) {
     var legacy = !SPEC || !SPEC.catOf(it.category);
     return '<span class="mat-tag' + (legacy ? ' legacy' : '') + ' t-' + catKey(it) + '">' + esc(catLabel(it)) + '</span>';
@@ -482,59 +607,102 @@
     var list = document.querySelectorAll('[data-mat-file]');
     Array.prototype.forEach.call(list, function (x) { try { x.value = ''; } catch (e) { } });
   }
+  /* 把一批材料按「类别」切成子区块，渲染为部门(项目)展开后的内容 */
+  function renderMatDeptBody(items, editable) {
+    var buckets = {}, order = [];
+    items.forEach(function (it) {
+      var l = catLabel(it);
+      if (!buckets[l]) { buckets[l] = []; order.push(l); }
+      buckets[l].push(it);
+    });
+    var ordered = [];
+    if (SPEC) SPEC.CATS.forEach(function (c) { if (buckets[c.label]) ordered.push(c.label); });
+    if (buckets['历史总包']) ordered.push('历史总包');
+    return ordered.map(function (l) {
+      var fs = buckets[l];
+      var rows = fs.map(function (it) {
+        var chk = editable
+          ? '<td><input type="checkbox" class="calchk" data-cal="matSel" data-id="' + esc(it.id) + '"' +
+            (M.sel[it.id] ? ' checked' : '') + '></td>' : '';
+        var ops = '<button class="btn ghost sm" type="button" data-cal="matDownload" data-key="' + esc(it.key) +
+          '" data-name="' + esc(it.name) + '">下载原文件</button>' +
+          (editable ? '<button class="btn ghost sm danger" type="button" data-cal="matDel" data-id="' + esc(it.id) +
+            '">删除</button>' : '');
+        return '<tr>' + chk + '<td>' + matTag(it) + '</td>' +
+          '<td><b>' + esc(cut(it.name, 46)) + '</b>' + matNote(it) + '</td>' +
+          '<td>' + esc(it.from || '—') + '</td>' +
+          '<td>' + sizeText(it.size) + '</td><td class="cal-time">' + fmt(it.createdAt) + '</td>' +
+          '<td class="cal-ops">' + ops + '</td></tr>';
+      }).join('');
+      return '<div class="mat-cat-sec"><div class="mat-cat-sec-hd">' + esc(l) + '（' + fs.length + ' 份）</div>' +
+        '<div class="table-wrap"><table class="tbl"><thead><tr>' +
+        (editable ? '<th style="width:34px"></th>' : '') +
+        '<th>类别</th><th>文件名 / 策划案类型</th><th>提交人</th><th>大小</th><th>时间</th><th class="c-act">操作</th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+    }).join('');
+  }
+  /* 按「提交部门（项目）」折叠分组渲染；editable=true 时带勾选 / 删除 / 部门导出 */
+  function renderMatGroups(hostId, editable) {
+    var box = $(hostId); if (!box) return;
+    var list = matFiltered(hostId);
+    var ctrl = '<div class="mat-grp-tools">' +
+      '<button class="btn ghost sm" type="button" data-cal="matToggleAll">' + (M.allOpen ? '收起全部' : '展开全部') + '</button>' +
+      '<span class="hint">点击部门（项目）展开，查看其提交的各类资料</span></div>';
+    if (!list.length) { box.innerHTML = ctrl + '<div class="mat-groups-empty">还没有任何已收集的配套材料</div>'; return; }
+    var map = {}, order = [];
+    list.forEach(function (it) {
+      var d = deptKey(it);
+      if (!map[d]) { map[d] = []; order.push(d); }
+      map[d].push(it);
+    });
+    order.sort();
+    var html = order.map(function (d) {
+      var items = map[d], open = !!M.openDepts[d];
+      var cnt = {};
+      items.forEach(function (x) { var l = catLabel(x); cnt[l] = (cnt[l] || 0) + 1; });
+      var badges = SPEC ? SPEC.CATS.map(function (c) { return c.no + c.label + ' ' + (cnt[c.label] || 0); }).join('　') : '';
+      if (cnt['历史总包']) badges += '　历史总包 ' + cnt['历史总包'];
+      var deptAll = items.length > 0 && items.every(function (x) { return !!M.sel[x.id]; });
+      var selAll = editable
+        ? '<input type="checkbox" class="calchk" title="全选 / 取消全选本部门" data-cal="matDeptSel" data-dept="' + esc(d) + '"' +
+          (deptAll ? ' checked' : '') + '>' : '';
+      var expBtn = editable
+        ? '<button class="btn ghost sm" type="button" data-cal="matExportDept" data-dept="' + esc(d) + '">导出该部门</button>' : '';
+      var body = open ? renderMatDeptBody(items, editable) : '';
+      return '<div class="mat-group">' +
+        '<div class="mat-group-hd"><span class="mat-group-toggle" data-cal="matToggle" data-dept="' + esc(d) + '">' +
+        '<span class="arr">' + (open ? '▾' : '▸') + '</span><b class="mat-grp-name">' + esc(d) + '</b>' +
+        '<span class="mat-grp-cnt">' + items.length + ' 份 · ' + badges + '</span></span>' +
+        '<span class="spacer"></span>' + selAll + expBtn + '</div>' +
+        '<div class="mat-group-body"' + (open ? '' : ' hidden') + '>' + body + '</div></div>';
+    }).join('');
+    box.innerHTML = ctrl + '<div class="mat-groups">' + html + '</div>';
+  }
   function renderMat() {
     var list = M.items.slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
     var counts = { roster: 0, photos: 0, plan: 0, other: 0 };
-    var people = {}, total = 0;
+    var people = {}, total = 0, depts = {};
     list.forEach(function (x) {
       counts[catKey(x)] = (counts[catKey(x)] || 0) + 1;
       people[x.from || '未登记'] = 1;
+      depts[deptKey(x)] = 1;
       total += Number(x.size) || 0;
     });
     CAT_KEYS.forEach(function (k) {
       var el = $(CNT_IDS[k]); if (el) el.textContent = counts[k] + ' 份';
     });
     var my = $('matMyList');
-    if (my) {
-      my.innerHTML = list.map(function (it) {
-        return '<tr><td>' + matTag(it) + '</td>' +
-          '<td><b>' + esc(cut(it.name, 46)) + '</b>' + matNote(it) + '</td>' +
-          '<td>' + esc(it.from || '—') + '</td><td>' + esc(it.dept || '—') + '</td>' +
-          '<td>' + sizeText(it.size) + '</td><td class="cal-time">' + fmt(it.createdAt) + '</td>' +
-          '<td><button class="btn ghost sm" type="button" data-cal="matDownload" data-key="' + esc(it.key) +
-          '" data-name="' + esc(it.name) + '">下载原文件</button></td></tr>';
-      }).join('');
-      var e = $('matMyEmpty'); if (e) e.hidden = list.length > 0;
-      var c = $('matMyCount'); if (c) c.textContent = list.length + ' 份';
-    }
+    if (my) { renderMatGroups('matMyList', false); var c = $('matMyCount'); if (c) c.textContent = matFiltered('matMyList').length + ' 份'; }
     var st = $('matStats');
     if (st) {
-      var tiles = CAT_KEYS.map(function (k) {
-        var o = SPEC && SPEC.catOf(k);
-        return '<div class="stat"><div class="k">' + esc(o ? o.label : k) + '</div><div class="v c">' + counts[k] + '</div></div>';
-      });
-      tiles.push('<div class="stat"><div class="k">活动负责人</div><div class="v">' + Object.keys(people).length + '</div></div>');
-      tiles.push('<div class="stat"><div class="k">材料总体积</div><div class="v">' + sizeText(total) + '</div></div>');
-      st.innerHTML = tiles.join('');
+      st.innerHTML =
+        '<div class="stat"><div class="k">提交部门(项目)</div><div class="v c">' + Object.keys(depts).length + '</div></div>' +
+        '<div class="stat"><div class="k">材料总份数</div><div class="v">' + list.length + '</div></div>' +
+        '<div class="stat"><div class="k">活动负责人</div><div class="v">' + Object.keys(people).length + '</div></div>' +
+        '<div class="stat"><div class="k">材料总体积</div><div class="v">' + sizeText(total) + '</div></div>';
     }
     var at = $('matAuditList');
-    if (at) {
-      at.innerHTML = list.map(function (it) {
-        return '<tr><td><input type="checkbox" class="calchk" data-cal="matSel" data-id="' + esc(it.id) + '"' +
-          (M.sel[it.id] ? ' checked' : '') + '></td>' +
-          '<td>' + matTag(it) + '</td>' +
-          '<td><b>' + esc(cut(it.name, 40)) + '</b>' + matNote(it) + '</td>' +
-          '<td>' + esc(it.from || '—') + '</td><td>' + esc(it.dept || '—') + '</td>' +
-          '<td>' + sizeText(it.size) + '</td><td class="cal-time">' + fmt(it.createdAt) + '</td>' +
-          '<td class="cal-ops"><button class="btn ghost sm" type="button" data-cal="matDownload" data-key="' + esc(it.key) +
-          '" data-name="' + esc(it.name) + '">下载原文件</button>' +
-          '<button class="btn ghost sm danger" type="button" data-cal="matDel" data-id="' + esc(it.id) + '">删除</button></td></tr>';
-      }).join('');
-      var ae = $('matAuditEmpty'); if (ae) ae.hidden = list.length > 0;
-      var ac = $('matAuditCount'); if (ac) ac.textContent = list.length + ' 份';
-    }
-    var sa = $('matAuditSelAll');
-    if (sa) sa.checked = list.length > 0 && list.every(function (x) { return !!M.sel[x.id]; });
+    if (at) { renderMatGroups('matAuditList', true); var ac = $('matAuditCount'); if (ac) ac.textContent = matFiltered('matAuditList').length + ' 份'; }
     var who = $('matCurrentUser');
     if (who) who.textContent = matUser() || '未登记（可在右上角「身份登记」后自动署名）';
     syncDeptInputs();
@@ -623,20 +791,20 @@
     a.download = name || '材料';
     document.body.appendChild(a); a.click(); a.remove();
   }
-  /* category 为空 → 全部（ZIP 内按类别分文件夹）；否则只导出该类别的一个 ZIP */
-  function matExport(category) {
+  /* dept 为空 → 全部（ZIP 内按部门→类别分文件夹）；否则只导出该部门的一个 ZIP */
+  function matExport(dept) {
     if (!needKey()) return;
-    var c = category && SPEC ? SPEC.catOf(category) : null;
-    var picked = c ? M.items.filter(function (x) { return catKey(x) === c.key; }) : M.items;
-    if (!picked.length) { toast(c ? '「' + c.label + '」暂无已收集的文件' : '暂无已收集的配套材料'); return; }
+    var wantDept = String(dept || '').trim();
+    var picked = wantDept ? M.items.filter(function (x) { return deptKey(x) === wantDept; }) : M.items;
+    if (!picked.length) { toast(wantDept ? ('「' + wantDept + '」暂无已收集的材料') : '暂无已收集的配套材料'); return; }
     if (M.busy) { toast('正在上传，请稍候'); return; }
     toast('正在汇总并逐份校验 ' + picked.length + ' 份文件…');
-    var btns = document.querySelectorAll('[data-cal="matExportAll"],[data-cal="matExportCat"]');
+    var btns = document.querySelectorAll('[data-cal="matExportAll"],[data-cal="matExportDept"]');
     Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
     fetch(MAT_API, {
       method: 'POST', cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'exportAll', key: S.key, category: category || '' })
+      body: JSON.stringify({ action: 'exportAll', key: S.key, dept: wantDept })
     }).then(function (r) {
       if (r.ok) return r.blob();
       return r.text().then(function (t) {
@@ -646,12 +814,12 @@
     }).then(function (blob) { return blob.arrayBuffer(); })
       .then(function (ab) {
         var d = new Date();
-        var fname = (c ? c.label : '行事历配套材料') + '_学期末_' + d.getFullYear() +
+        var fname = (wantDept ? wantDept + '_配套材料' : '行事历配套材料') + '_学期末_' + d.getFullYear() +
           pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + picked.length + '份.zip';
         var bytes = new Uint8Array(ab);
         if (window.CyAppDownload) window.CyAppDownload(bytes, fname, 'application/zip');
         else fallback(bytes, fname);
-        toast('已完整导出 ' + picked.length + ' 份文件（原始字节，按类别分别归档）');
+        toast('已完整导出 ' + picked.length + ' 份文件（原始字节，按部门→类别归档）');
       }).catch(function (e) { toast('导出失败：' + e.message); })
       .then(function () {
         Array.prototype.forEach.call(btns, function (b) { b.disabled = false; });
@@ -703,6 +871,8 @@
     else if (a === 'logout') logout();
     else if (a === 'approve') decide(id, 'approve');
     else if (a === 'reject') openReject(id);
+    else if (a === 'batchApprove') batchDecide(selectedIds(), 'approve');
+    else if (a === 'batchRejectOpen') batchRejectOpen();
     else if (a === 'rejectConfirm') confirmReject();
     else if (a === 'rejectCancel') { var b = $('calRejectBox'); if (b) b.hidden = true; S.rejectId = ''; }
     else if (a === 'del') remove([id]);
@@ -712,7 +882,9 @@
     else if (a === 'matDownload') matDownload(t.dataset.key, t.dataset.name);
     else if (a === 'matRefresh') { refreshMat(); toast('已刷新'); }
     else if (a === 'matExportAll') matExport('');
-    else if (a === 'matExportCat') matExport(t.dataset.cat);
+    else if (a === 'matExportDept') matExport(t.dataset.dept);
+    else if (a === 'matToggle') { var dd = t.dataset.dept; M.openDepts[dd] = !M.openDepts[dd]; if (!M.openDepts[dd]) M.allOpen = false; renderMat(); }
+    else if (a === 'matToggleAll') { M.allOpen = !M.allOpen; M.openDepts = {}; if (M.allOpen) { var dk = {}; M.items.forEach(function (x) { dk[deptKey(x)] = 1; }); Object.keys(dk).forEach(function (k) { M.openDepts[k] = 1; }); } renderMat(); }
     else if (a === 'matDel') matRemove([t.dataset.id]);
     else if (a === 'matDelSel') matRemove(Object.keys(M.sel).filter(function (k) { return M.sel[k]; }));
     else if (a === 'toggleSecret') {
@@ -724,20 +896,26 @@
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (t && (t.id === 'matDept' || t.id === 'calDept')) t.dataset.touched = '1';
+    if (!t || !t.id) return;
+    /* 各模块筛选独立：只重绘所属列表，不触碰其它数据域 */
+    if (t.id === 'calMyQ' || t.id === 'calAuditQ') { calFilterSave(t.id); render(); }
+    else if (t.id === 'matMyQ' || t.id === 'matAuditQ') { calFilterSave(t.id); renderMat(); }
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.id === 'calFiles' && t.files && t.files.length) { onPick(t.files); t.value = ''; }
+    else if (t.id === 'calCameraFile' && t.files && t.files.length) { onPick(t.files); t.value = ''; }
     else if (t.dataset && t.dataset.matFile && t.files && t.files.length) { onMatFiles(t.dataset.matFile, t.files); t.value = ''; }
     else if (t.dataset.cal === 'matSel') { M.sel[t.dataset.id] = t.checked; renderMat(); }
-    else if (t.id === 'matAuditSelAll') {
-      M.items.forEach(function (x) { M.sel[x.id] = t.checked; });
-      renderMat();
-    }
-    else if (t.id === 'calFilter') { S.filter = t.value; render(); }
+    else if (t.dataset.cal === 'matDeptSel') { var d3 = t.dataset.dept, on = !!t.checked; M.items.forEach(function (x) { if (deptKey(x) === d3) M.sel[x.id] = on; }); renderMat(); }
+    else if (t.id === 'calFilter') { S.filter = t.value; calFilterSave(t.id); render(); }
+    else if (t.id === 'calMyDept' || t.id === 'calMyStatus') { calFilterSave(t.id); render(); }
+    else if (t.id === 'calAuditDept') { calFilterSave(t.id); render(); }
+    else if (t.id === 'matMyDept' || t.id === 'matMyCat') { calFilterSave(t.id); renderMat(); }
+    else if (t.id === 'matAuditDept' || t.id === 'matAuditCat') { calFilterSave(t.id); renderMat(); }
     else if (t.classList.contains('calchk')) { S.sel[t.dataset.id] = t.checked; syncSelAll(); }
     else if (t.id === 'calSubmitSelAll' || t.id === 'calAuditSelAll') {
-      var list = t.id === 'calAuditSelAll' ? filtered() : S.items;
+      var list = t.id === 'calAuditSelAll' ? filtered() : myFiltered();
       list.forEach(function (x) { S.sel[x.id] = t.checked; });
       render();
     }
@@ -748,10 +926,16 @@
     setActive: function (tab) {
       S.tab = tab;
       if (tab === 'calsubmit' || tab === 'calaudit') { refresh(true); refreshMat(true); startPoll(); }
+      else if (tab === 'overview') { refresh(true).then(function () { if (window.CyAppOverviewRefresh) window.CyAppOverviewRefresh(); }); refreshMat(true).then(function () { if (window.CyAppOverviewRefresh) window.CyAppOverviewRefresh(); }); stopPoll(); }
       else stopPoll();
     },
     count: function () { return S.items.length; },
-    refresh: refresh
+    refresh: refresh,
+    clearFilters: calFilterClear,
+    /* 只读快照：供数据看板统计，返回副本避免外部改写内部数据 */
+    snapshot: function () {
+      return { items: S.items.slice(), materials: M.items.slice(), cats: SPEC ? SPEC.CATS.map(function (c) { return c.label; }) : [] };
+    }
   };
   function boot() { renderPicked(); refresh(true); bindMatDrop(); syncDeptInputs(); refreshMat(true); }
   if (document.readyState === 'loading') {

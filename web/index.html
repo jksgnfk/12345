@@ -41,12 +41,32 @@ a{color:var(--cyan);text-decoration:none}
 .badge{font-size:12px;padding:5px 10px;border-radius:20px;background:var(--amber-l);color:var(--amber);border:1px solid var(--line);white-space:nowrap}
 .badge.ok{background:var(--cyan-l);color:var(--cyan-d)}
 .badge.info{background:var(--blue-l);color:var(--blue)}
-.tabs{display:flex;gap:5px;overflow-x:auto;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px;box-shadow:var(--shadow);scrollbar-width:thin}
-.tab{flex:none;border:none;background:transparent;color:var(--text2);padding:9px 15px;border-radius:10px;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;position:relative;transition:background .15s,color .15s}
+/* 顶部菜单：固定两行、全部选项一次可见，不再横向滚动；
+   每行 7 个（basis≈1/7），不足 7 个时该行按钮自动 flex-grow 铺满，保持整齐。 */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px;box-shadow:var(--shadow)}
+.tab{flex:1 1 calc(14.2857% - 6px);min-width:0;border:none;background:transparent;color:var(--text2);padding:9px 8px;border-radius:10px;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;text-align:center;overflow:hidden;text-overflow:ellipsis;position:relative;transition:background .15s,color .15s}
 .tab:hover{background:var(--panel2)}
 .tab.active{background:var(--cyan);color:#fff}
 .redot{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px var(--panel)}
 .tab.active .redot{box-shadow:0 0 0 2px var(--cyan)}
+/* 页头消息 / 待办入口 */
+.hdr-bell{position:relative}
+.bell-dot{position:absolute;top:3px;right:3px;min-width:8px;height:8px;padding:0 2px;border-radius:8px;background:var(--red);box-shadow:0 0 0 2px var(--panel)}
+.notice-list{display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto}
+.notice-item{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer}
+.notice-item:hover{border-color:var(--cyan)}
+.notice-item.unread{border-left:3px solid var(--cyan)}
+.notice-item .nt-t{font-size:13.5px;font-weight:600;color:var(--text)}
+.notice-item .nt-m{font-size:12px;color:var(--text3);margin-top:3px}
+.notice-item .nt-tag{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--cyan);margin-left:6px}
+/* 图片灯箱导航 */
+.lb-nav{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px}
+.lb-nav .lb-count{font-size:12px;color:var(--text2);min-width:70px;text-align:center}
+.sync-chip{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text2)}
+.sync-chip.ok{color:var(--cyan);border-color:var(--cyan)}
+.sync-chip.mid{color:var(--amber);border-color:var(--amber)}
+.sync-chip.warn{color:var(--red);border-color:var(--red)}
+@media(max-width:560px){.hdr-actions{gap:5px}.hdr-bell{padding:5px 8px;font-size:12px}}
 .page{animation:fade .18s ease}
 @keyframes fade{from{opacity:.4}to{opacity:1}}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
@@ -98,7 +118,13 @@ textarea.inp{height:auto;min-height:88px;resize:vertical;line-height:1.6}
 .tag.s3{background:var(--blue-l);color:var(--blue)}
 .tag.s4{background:var(--cyan-l);color:var(--cyan)}
 .tag.rj{background:var(--red-l);color:var(--red)}
+.stale{display:inline-block;margin-top:4px;font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--text3)}
+.stale.over{border-color:var(--red);color:var(--red);background:var(--red-l)}
+.ov-fill.over{background:var(--red)}
+.archived-badge{display:inline-block;margin-top:8px;font-size:12px;padding:3px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text2)}
 .c-check{width:38px;text-align:center}
+.camera-only{display:none}
+@media (max-width:760px) and (pointer:coarse){.camera-only{display:inline-flex}}
 .c-act{text-align:right;white-space:nowrap}
 .empty{padding:44px 16px;text-align:center;color:var(--text3)}
 .ft{margin-top:16px;text-align:center;font-size:12px;color:var(--text3);line-height:1.8}
@@ -142,6 +168,29 @@ textarea.fin{min-height:84px;resize:vertical}
 .lock-panel p{margin:0 0 18px;color:var(--text2);font-size:14px}
 .lock-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .lock-row .inp{width:min(260px,90%)}
+/* 数据看板 */
+.ov-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.ov-card{padding:16px 18px}
+.ov-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.ov-hd h3{margin:0;font-size:15px;font-weight:600}
+.ov-card .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ov-card .stat{padding:11px 12px;box-shadow:none}
+.ov-card .stat .v{font-size:19px}
+.ov-sub{font-size:12px;color:var(--text2);margin:14px 0 8px;font-weight:500}
+.ov-bars{display:grid;gap:7px}
+.ov-bar{display:grid;grid-template-columns:88px 1fr 34px;align-items:center;gap:8px;font-size:12px;color:var(--text2)}
+.ov-bar .ov-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ov-bar .ov-track{height:7px;border-radius:6px;background:var(--panel2);overflow:hidden}
+.ov-bar .ov-fill{height:100%;border-radius:6px;background:var(--cyan)}
+.ov-bar.b2 .ov-fill{background:var(--blue)}
+.ov-bar.b3 .ov-fill{background:var(--purple)}
+.ov-bar .ov-num{text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+.ov-bar.money{grid-template-columns:88px 1fr 76px}
+.ov-kv{display:grid;gap:8px;font-size:12px;color:var(--text2)}
+.ov-kv .kv{display:flex;justify-content:space-between;gap:12px}
+.ov-kv .kv b{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
+.ov-none{font-size:12px;color:var(--text3)}
+@media(max-width:980px){.ov-grid{grid-template-columns:1fr}}
 /* 数据管理 */
 .grid-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .dcard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow)}
@@ -169,7 +218,11 @@ textarea.fin{min-height:84px;resize:vertical}
 .ann-title .new{font-size:11px;color:#fff;background:var(--red);border-radius:10px;padding:2px 7px;margin-left:8px;vertical-align:middle}
 .ann-meta{font-size:12px;color:var(--text3);white-space:nowrap}
 .ann-body{font-size:14px;margin-top:8px;white-space:pre-wrap;word-break:break-word;color:var(--text)}
-.ann-ops{display:flex;gap:8px;margin-top:10px}
+.ann-ops{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+.ann-imgs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ann-img{position:relative;width:96px;height:96px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+.ann-img img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.ann-img-x{position:absolute;top:2px;right:2px;width:20px;height:20px;line-height:18px;text-align:center;border:none;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;font-size:14px}
 /* 详情抽屉 */
 .mask{position:fixed;inset:0;background:rgba(8,22,16,.42);z-index:20}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--panel);z-index:21;display:flex;flex-direction:column;box-shadow:-8px 0 30px rgba(0,0,0,.16)}
@@ -212,6 +265,14 @@ textarea.fin{min-height:84px;resize:vertical}
 .mat-loading,.mat-ph{font-size:12px;color:var(--text3)}
 .mat-name{font-size:12px;line-height:1.35;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .mat-meta{font-size:11px;color:var(--text3)}
+.mat-round{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--cyan);margin:8px 0 6px;padding-left:2px}
+.mat-round:first-of-type{margin-top:2px}
+.mat-round-n{font-weight:400;color:var(--text3);font-size:11px}
+.mat-card-wrap{position:relative}
+.mat-card-wrap .mat-card{width:100%;box-sizing:border-box}
+.mat-del{position:absolute;top:5px;right:5px;width:22px;height:22px;line-height:20px;text-align:center;border:1px solid var(--line);border-radius:50%;background:var(--panel2);color:var(--text3);cursor:pointer;font-size:15px;padding:0;transition:.15s}
+.mat-del:hover{border-color:var(--red);color:var(--red);background:var(--red-l)}
+.tag.wd{background:var(--amber-l,rgba(240,173,78,.16));color:var(--amber,#e0a030)}
 .modal.wide{width:min(920px,calc(100% - 28px))}
 .pv-wrap{display:flex;justify-content:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:60vh;overflow:auto}
 .pv-img{max-width:100%;max-height:56vh;object-fit:contain;display:block}
@@ -220,6 +281,33 @@ textarea.fin{min-height:84px;resize:vertical}
 .pv-ph{padding:24px;text-align:center;color:var(--text2);font-size:14px;background:var(--bg);border-radius:10px}
 @media(max-width:560px){.mat-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}.mat-thumb{height:72px}}
 .rej{background:var(--red-l);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14px;color:var(--red)}
+.cmt-list{display:grid;gap:8px;margin-bottom:10px}
+.cmt-item{border:1px solid var(--line);border-radius:10px;background:var(--panel2);padding:9px 11px}
+.cmt-h{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--text2)}
+.cmt-t{color:var(--text3)}
+.cmt-b{font-size:14px;margin-top:5px;white-space:pre-wrap;word-break:break-word;color:var(--text)}
+.cmt-compose textarea{width:100%;min-height:64px;resize:vertical}
+.cmt-compose .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* 统一操作时间线：最新在前，按事件类型着色 */
+.tl-audit .dot{background:var(--blue)}
+.tl-audit li.ev-submit .dot{background:var(--cyan)}
+.tl-audit li.ev-stage .dot{background:var(--blue)}
+.tl-audit li.ev-reject .dot,.tl-audit li.ev-withdraw .dot{background:var(--red)}
+.tl-audit li.ev-resubmit .dot{background:var(--purple)}
+.tl-audit li.ev-supplement .dot{background:var(--amber)}
+.tl-audit li.ev-delete .dot{background:var(--text3)}
+.tl-audit li{align-items:flex-start}
+.tl-audit .ev-tx{font-size:14px;line-height:1.5}
+.tl-audit .ev-by{font-size:12px;color:var(--text3);margin-top:2px}
+.tl-audit .tm{font-size:12px;color:var(--text2);white-space:nowrap;margin-left:auto;padding-left:10px}
+/* 提交前智能校验 */
+.form-check{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0;background:var(--panel2);font-size:13px;line-height:1.7}
+.form-check.ok{border-color:var(--blue)}
+.form-check .ck-h{font-weight:600;margin-bottom:4px}
+.form-check ul{margin:4px 0 0;padding-left:20px}
+.form-check li.ck-e{color:var(--red)}
+.form-check li.ck-w{color:var(--amber)}
+.draft-tip{font-size:12px;color:var(--text3);align-self:center}
 /* 弹窗 */
 .modal{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 28px));max-height:86vh;overflow-y:auto;background:var(--panel);border-radius:16px;z-index:25;box-shadow:0 12px 44px rgba(0,0,0,.24)}
 .modal-hd{display:flex;align-items:center;justify-content:space-between;padding:15px 18px;border-bottom:1px solid var(--line)}
@@ -256,7 +344,9 @@ textarea.fin{min-height:84px;resize:vertical}
   .two-col,.grid-cards{grid-template-columns:1fr}
   .frow{grid-template-columns:1fr;gap:5px}
   .frow>label{padding-top:0}
-  .tab{padding:9px 12px}
+  /* 窄屏改为每行 3 个，依然换行展示、不出现横向滑动 */
+  .tabs{gap:5px}
+  .tab{flex-basis:calc(33.333% - 4px);padding:9px 6px;font-size:13px}
   .drawer{width:100%}
 }
 /* 常用操作 / 高级设置折叠 */
@@ -290,6 +380,28 @@ textarea.fin{min-height:84px;resize:vertical}
 .fb-foot{margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 @media(max-width:560px){.room-entry .inp{width:100%}.room-msgs{height:46vh}.quickbar .btn{flex:1 1 calc(50% - 8px)}}
 .dl-warn{color:var(--amber)}
+/* ===== 可读性增强：提升层次、对比度与扫读效率（不改变结构） ===== */
+:root{--text3:#8b97a3}
+[data-theme="light"]{--text3:#62707d}
+/* 统计卡：左侧色条 + 数字对齐，关键指标一眼可见 */
+.stats>.stat{position:relative;overflow:hidden}
+.stats>.stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--cyan);opacity:.8}
+.stats>.stat .v{font-variant-numeric:tabular-nums;line-height:1.25}
+/* 表格：斑马纹 + 行高，长列表更易逐行对照 */
+.tbl td{line-height:1.55}
+.tbl tbody tr:nth-child(even){background:rgba(127,127,127,.045)}
+.tbl tbody tr:hover{background:var(--cyan-l)}
+/* 阶段标签加描边，状态色彩界限更清晰 */
+.tag{border:1px solid transparent}
+/* 说明文字行距，长段落阅读更轻松 */
+.sub,.hint,.t-sub,.dcard p{line-height:1.75}
+/* 必填标记加重 */
+.frow .req::before{font-weight:700}
+/* 分区标题：给工具栏标题更明确的视觉起点 */
+.panel h2,.dcard h3{letter-spacing:.2px}
+/* 按钮与输入框键盘聚焦可见，便于无障碍操作 */
+.btn:focus-visible,.inp:focus-visible,.fin:focus-visible,.tab:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.page{animation:none}.btn:active{transform:none}.mat-card:hover{transform:none}}
 .quickbar .qb-state{font-size:12px;color:var(--text3);white-space:nowrap}
 
 /* ============================================================
@@ -450,6 +562,7 @@ textarea.fin{min-height:84px;resize:vertical}
 .import-drop .imp-tx{flex:1;min-width:180px;font-size:13px;color:var(--text2);line-height:1.6}
 .import-drop .imp-tx b{display:block;color:var(--text);font-size:14px;margin-bottom:2px}
 .file-count{font:600 13px ui-monospace,Menlo,Consolas,monospace;color:var(--cyan-d)}
+.mat-cat .import-drop{margin-bottom:0;cursor:pointer}
 
 /* ============================================================
    日程 · 待办表（纯本机模块）+ 新用户使用说明书
@@ -512,11 +625,6 @@ textarea.fin{min-height:84px;resize:vertical}
   .mat-spec>b{color:var(--text)}
   .mat-spec-grid{display:flex;flex-wrap:wrap;gap:8px;margin:7px 0}
   .mat-spec-grid span{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 10px;color:var(--cyan);font-size:12.5px}
-  .mat-drop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:18px;border:2px dashed var(--line);border-radius:10px;background:var(--panel2);transition:.15s;cursor:pointer}
-  .mat-drop.over{border-color:var(--cyan);background:var(--blue-l)}
-  .mat-drop-ic{font-size:30px;line-height:1}
-  .mat-drop-tx{display:flex;flex-direction:column;gap:3px;flex:1;min-width:180px;font-size:14px}
-  .mat-drop-tx span{color:var(--text3);font-size:12.5px}
   .mat-check{margin-top:12px;font-size:13.5px;line-height:1.8}
   .mat-check:empty{display:none}
   .mat-check.ok{color:var(--cyan)}
@@ -536,13 +644,7 @@ textarea.fin{min-height:84px;resize:vertical}
   .mat-cat-no{color:var(--cyan);font-size:16px;font-weight:700}
   .mat-cat-must{font-size:11px;color:var(--red);border:1px solid var(--line);border-radius:10px;padding:1px 7px;background:var(--panel)}
   .mat-cat-opt{font-size:11px;color:var(--text3);border:1px solid var(--line);border-radius:10px;padding:1px 7px;background:var(--panel)}
-  .mat-cat-cnt{margin-left:auto;font-size:12px;color:var(--text3)}
   .mat-cat-tip{font-size:12px;color:var(--text3);margin:7px 0 10px}
-  .mat-drop-sm{padding:12px;gap:10px;align-items:center}
-  .mat-drop-sm .mat-drop-ic{font-size:22px}
-  .mat-drop-sm .mat-drop-tx{flex:1;min-width:110px;font-size:12px}
-  .mat-drop-sm .mat-drop-tx b{font-size:13px}
-  .mat-drop-sm .btn{font-size:12px;padding:6px 10px;white-space:nowrap}
   .mat-plan{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:var(--text3)}
   .mat-plan label{white-space:nowrap;color:var(--text2);font-weight:600}
   .mat-plan .inp{flex:1 1 150px;max-width:220px;height:34px;font-size:13px}
@@ -550,10 +652,43 @@ textarea.fin{min-height:84px;resize:vertical}
   .mat-tag{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:10px;font-size:11.5px;color:var(--cyan);background:var(--panel2);white-space:nowrap}
   .mat-tag.legacy{color:var(--text3)}
   .mat-tag.t-other{color:var(--text2)}
+  /* 配套材料：按部门（项目）折叠分组 */
+  .mat-groups-host{margin-top:12px}
+  .mat-grp-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .mat-groups-empty{color:var(--text3);font-size:13px;padding:18px 4px}
+  .mat-groups{display:flex;flex-direction:column;gap:10px}
+  .mat-group{border:1px solid var(--line);border-radius:12px;background:var(--panel2);overflow:hidden}
+  .mat-group-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 13px;cursor:default}
+  .mat-group-toggle{display:flex;align-items:center;gap:9px;flex:0 1 auto;cursor:pointer;min-width:0}
+  .mat-group-toggle .arr{color:var(--cyan);font-size:13px;width:14px;text-align:center;flex:none}
+  .mat-group-toggle .mat-grp-name{font-size:15px;font-weight:600}
+  .mat-group-toggle .mat-grp-cnt{font-size:12px;color:var(--text3);font-weight:400}
+  .mat-group-hd .spacer{flex:1 1 auto}
+  .mat-group-hd .calchk{width:18px;height:18px;flex:none}
+  .mat-group-body{padding:4px 13px 12px;border-top:1px solid var(--line)}
+  .mat-cat-sec{margin-top:10px}
+  .mat-cat-sec:first-child{margin-top:6px}
+  .mat-cat-sec-hd{font-size:13px;font-weight:600;color:var(--text2);margin:0 0 6px;padding-left:2px;border-left:3px solid var(--cyan);padding-left:8px}
+  .mat-cat-sec .table-wrap{margin:0}
+  .mat-cat-sec .tbl{font-size:13px}
+  .mat-cat-sec .table-wrap th,.mat-cat-sec .table-wrap td{padding:7px 9px}
   @media(max-width:760px){
     .cal-grid{grid-template-columns:1fr}
-    .mat-drop{padding:14px;gap:10px}
-    .mat-drop-tx{min-width:100%}
+  }
+  /* 报销单打印视图：屏幕上隐藏，打印时只显示打印容器 */
+  #printSheet{display:none}
+  @media print{
+    body{background:#fff!important;color:#111!important}
+    .art-layer,.hdr,.tabs,.page,.modal,.modal-mask,.drawer,.mask,.toast,.quickbar,.progress,.hdr-actions{display:none!important}
+    #printSheet{display:block!important;font:13px/1.6 "PingFang SC","Microsoft YaHei",sans-serif;color:#111}
+    #printSheet h2{font-size:18px;margin:0 0 4px}
+    #printSheet .ps-meta{font-size:11px;color:#666;margin-bottom:12px;border-bottom:2px solid #111;padding-bottom:8px}
+    #printSheet table{width:100%;border-collapse:collapse;margin-bottom:12px}
+    #printSheet td,#printSheet th{border:1px solid #999;padding:5px 8px;text-align:left;vertical-align:top}
+    #printSheet th{width:96px;background:#f2f2f2;font-weight:600}
+    #printSheet .ps-sec{margin-top:12px;font-size:14px;font-weight:600;border-left:3px solid #111;padding-left:8px}
+    #printSheet .ps-log{font-size:11px;color:#444;margin:3px 0}
+    #printSheet .ps-foot{margin-top:18px;border-top:1px solid #999;padding-top:8px;font-size:11px;color:#666}
   }
 </style>
 </head>
@@ -573,15 +708,20 @@ textarea.fin{min-height:84px;resize:vertical}
       </div>
     </div>
     <div class="hdr-actions">
+      <button class="btn ghost sm hdr-bell" id="searchBtn" data-act="searchOpen" title="全站搜索">🔍 搜索</button>
+      <button class="btn ghost sm hdr-bell" id="todoBtn" data-act="todoOpen" title="待我处理"><span id="todoLabel">待办</span><span class="bell-dot" id="todoDot" hidden></span></button>
+      <button class="btn ghost sm hdr-bell" id="noticeBtn" data-act="noticeOpen" title="站内通知">消息<span class="bell-dot" id="noticeDot" hidden></span></button>
       <span class="badge" id="roleBadge">游客</span>
       <button class="btn ghost sm" id="userBtn" data-act="loginOpen">身份登记</button>
       <button class="btn ghost sm" id="adminBtn" data-act="adminOpen">管理员登录</button>
+      <button class="btn ghost sm" id="bgmBtn" data-act="bgmToggle">♪ 背景音乐</button>
       <button class="btn ghost sm" id="themeBtn" data-act="theme">切换浅色</button>
     </div>
   </header>
 
   <nav class="tabs" id="tabs">
-    <button class="tab active" data-act="tab" data-tab="work">工作台</button>
+    <button class="tab active" data-act="tab" data-tab="work" hidden>工作台</button>
+    <button class="tab" data-act="tab" data-tab="overview">数据看板</button>
     <button class="tab" data-act="tab" data-tab="track">我的进度</button>
     <button class="tab" data-act="tab" data-tab="submit">报销提交端</button>
     <button class="tab" data-act="tab" data-tab="audit">报销审核端</button>
@@ -597,7 +737,7 @@ textarea.fin{min-height:84px;resize:vertical}
   </nav>
 
   <!-- 工作台 -->
-  <section class="page" id="page-work">
+  <section class="page" id="page-work" hidden>
     <section class="hero">
       <div class="hero-art" id="heroArt"></div>
       <div class="hero-art-tag" id="heroArtTag">—</div>
@@ -630,6 +770,7 @@ textarea.fin{min-height:84px;resize:vertical}
         <label class="chk"><input type="checkbox" id="wSelectAll"> 全选</label>
         <span class="selcount" id="wSelCount">已选 0 条</span>
         <div class="spacer"></div>
+        <button class="btn ghost" data-act="exportCsv">导出明细CSV</button>
         <button class="btn ghost" data-act="exportAll">导出全部</button>
         <button class="btn primary" data-act="exportSel">一键导出所选</button>
       </div>
@@ -641,6 +782,52 @@ textarea.fin{min-height:84px;resize:vertical}
       </div>
       <div class="empty" id="workEmpty" hidden>没有符合条件的单据</div>
     </section>
+  </section>
+
+  <!-- 数据看板（只读统计，按数据域分块；不做跨模块筛选） -->
+  <section class="page" id="page-overview" hidden>
+    <section class="panel panel-pad">
+      <h2>数据看板 <span class="t-sub">/ 只读统计 · 各模块筛选仍在各页面内</span></h2>
+      <p class="sub">三个数据域分别统计，互不混合。需要筛选、导出或处理单据时，请到对应模块页面操作。</p>
+    </section>
+    <div class="ov-grid">
+      <section class="panel ov-card">
+        <div class="ov-hd"><h3>报销单据</h3><span class="badge" id="ovReimburseBadge">—</span></div>
+        <section class="stats" id="ovReimburseStats"></section>
+        <div class="ov-sub">按部门金额汇总（元）</div>
+        <div id="ovReimburseDeptMoney" class="ov-bars"></div>
+        <div class="ov-sub">按类型金额汇总（元）</div>
+        <div id="ovReimburseTypeMoney" class="ov-bars"></div>
+        <div class="ov-sub">按部门分布（单据数）</div>
+        <div id="ovReimburseDept" class="ov-bars"></div>
+        <div class="ov-sub">按类型分布（单据数）</div>
+        <div id="ovReimburseType" class="ov-bars"></div>
+        <div class="ov-sub">近 6 个月金额趋势（元）</div>
+        <div id="ovReimburseTrend" class="ov-bars"></div>
+        <div class="ov-sub">流程时效</div>
+        <div id="ovReimburseSpeed" class="ov-kv"></div>
+        <div class="ov-sub">按支付方式分布（单据数）</div>
+        <div id="ovPayMethod" class="ov-bars"></div>
+        <div class="ov-sub">按部门退回率</div>
+        <div id="ovRejectRate" class="ov-bars"></div>
+      </section>
+      <section class="panel ov-card">
+        <div class="ov-hd"><h3>行事历项目</h3><span class="badge info" id="ovCalendarBadge">—</span></div>
+        <section class="stats" id="ovCalendarStats"></section>
+        <div class="ov-sub">按部门分布（项目数）</div>
+        <div id="ovCalendarDept" class="ov-bars"></div>
+        <div class="ov-sub">近 6 个月提交趋势（项目数）</div>
+        <div id="ovCalendarTrend" class="ov-bars"></div>
+      </section>
+      <section class="panel ov-card">
+        <div class="ov-hd"><h3>配套材料</h3><span class="badge ok" id="ovMatBadge">—</span></div>
+        <section class="stats" id="ovMatStats"></section>
+        <div class="ov-sub">按类别分布（份数）</div>
+        <div id="ovMatCat" class="ov-bars"></div>
+        <div class="ov-sub">按部门分布（份数）</div>
+        <div id="ovMatDept" class="ov-bars"></div>
+      </section>
+    </div>
   </section>
 
   <!-- 提交报销 -->
@@ -663,12 +850,19 @@ textarea.fin{min-height:84px;resize:vertical}
             <div class="imp-ic">⇪</div>
             <div class="imp-tx"><b>批量导入报销文件</b>把文件拖到这里，或点击按钮选择。系统按文件名自动归入发票 / 策划案 / 支付截图等板块，无法识别的放入「其他（备用）」。</div>
             <label class="btn primary sm file-btn">导入文件<input type="file" id="fBulkFile" multiple hidden accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"></label>
+            <label class="btn ghost sm file-btn camera-only">拍照上传<input type="file" id="fCameraFile" accept="image/*" capture="environment" hidden></label>
             <span class="file-count" id="fBulkCount">0 / 30</span>
           </div>
           <div id="fMats"></div>
+          <div class="form-check" id="fCheck" hidden></div>
         </div>
         <div class="form-actions">
           <button class="btn primary" data-act="submitForm">提交报销单</button>
+          <button class="btn ghost" data-act="checkForm">校验材料</button>
+          <button class="btn ghost" data-act="saveDraft">保存草稿</button>
+          <button class="btn ghost" data-act="useDraft">使用草稿</button>
+          <button class="btn ghost" data-act="clearDraft">清除草稿</button>
+          <span class="draft-tip" id="draftTip">草稿仅保存在本机</span>
           <button class="btn ghost" data-act="submitReset">重置表单</button>
         </div>
       </section>
@@ -710,25 +904,28 @@ textarea.fin{min-height:84px;resize:vertical}
       </div>
       <div class="mat-cats">
         <div class="mat-cat" data-cat="roster">
-          <div class="mat-cat-hd"><span class="mat-cat-no">①</span><b>人员名单</b><span class="mat-cat-must">必交</span><span class="mat-cat-cnt" id="matCntRoster">0 份</span></div>
+          <div class="mat-cat-hd"><span class="mat-cat-no">①</span><b>人员名单</b><span class="mat-cat-must">必交</span></div>
           <div class="mat-cat-tip">名单表格、PDF、图片或打包文件</div>
-          <div class="mat-drop mat-drop-sm" id="matDrop" data-drop="roster">
-            <div class="mat-drop-ic">📋</div>
-            <div class="mat-drop-tx"><b>拖到「人员名单」区</b><span>电脑拖拽 / 手机点选，可一次多份</span></div>
-            <label class="btn primary file-btn">选择文件<input type="file" id="matFile" data-mat-file="roster" multiple hidden></label>
+          <div class="import-drop" data-drop="roster">
+            <div class="imp-ic">📋</div>
+            <div class="imp-tx"><b>拖到「人员名单」区导入</b>电脑拖拽 / 手机点选，可一次多份（每类一次最多 30 份）</div>
+            <label class="btn primary sm file-btn">导入文件<input type="file" data-mat-file="roster" multiple hidden accept=".xls,.xlsx,.csv,.pdf,.doc,.docx,image/*,.txt,.zip"></label>
+            <span class="file-count" id="matDropRoster">0 份</span>
           </div>
         </div>
         <div class="mat-cat" data-cat="photos">
-          <div class="mat-cat-hd"><span class="mat-cat-no">②</span><b>活动照片</b><span class="mat-cat-must">必交</span><span class="mat-cat-cnt" id="matCntPhotos">0 份</span></div>
+          <div class="mat-cat-hd"><span class="mat-cat-no">②</span><b>活动照片</b><span class="mat-cat-must">必交</span></div>
           <div class="mat-cat-tip">照片原图、短视频或打包文件</div>
-          <div class="mat-drop mat-drop-sm" data-drop="photos">
-            <div class="mat-drop-ic">📷</div>
-            <div class="mat-drop-tx"><b>拖到「活动照片」区</b><span>电脑拖拽 / 手机点选，可一次多份</span></div>
-            <label class="btn primary file-btn">选择文件<input type="file" data-mat-file="photos" multiple hidden></label>
+          <div class="import-drop" data-drop="photos">
+            <div class="imp-ic">📷</div>
+            <div class="imp-tx"><b>拖到「活动照片」区导入</b>电脑拖拽 / 手机点选，可一次多份（每类一次最多 30 份）</div>
+            <label class="btn primary sm file-btn">导入文件<input type="file" data-mat-file="photos" multiple hidden accept="image/*,video/*,.zip"></label>
+            <label class="btn ghost sm file-btn camera-only">拍照上传<input type="file" data-mat-file="photos" data-camera="1" accept="image/*" capture="environment" hidden></label>
+            <span class="file-count" id="matDropPhotos">0 份</span>
           </div>
         </div>
         <div class="mat-cat" data-cat="plan">
-          <div class="mat-cat-hd"><span class="mat-cat-no">③</span><b>策划案</b><span class="mat-cat-must">必交 · 三选一</span><span class="mat-cat-cnt" id="matCntPlan">0 份</span></div>
+          <div class="mat-cat-hd"><span class="mat-cat-no">③</span><b>策划案</b><span class="mat-cat-must">必交 · 三选一</span></div>
           <div class="mat-cat-tip">手写策划案 / 校级红头文件 / 活动推文，选一种再上传</div>
           <div class="mat-plan">
             <label for="matPlanType">策划案类型</label>
@@ -739,19 +936,21 @@ textarea.fin{min-height:84px;resize:vertical}
               <option value="活动推文">活动推文</option>
             </select>
           </div>
-          <div class="mat-drop mat-drop-sm" data-drop="plan">
-            <div class="mat-drop-ic">📝</div>
-            <div class="mat-drop-tx"><b>拖到「策划案」区</b><span>电脑拖拽 / 手机点选，可一次多份</span></div>
-            <label class="btn primary file-btn">选择文件<input type="file" data-mat-file="plan" multiple hidden></label>
+          <div class="import-drop" data-drop="plan">
+            <div class="imp-ic">📝</div>
+            <div class="imp-tx"><b>拖到「策划案」区导入</b>电脑拖拽 / 手机点选，可一次多份（每类一次最多 30 份）</div>
+            <label class="btn primary sm file-btn">导入文件<input type="file" data-mat-file="plan" multiple hidden accept=".pdf,.doc,.docx,.ppt,.pptx,image/*,.txt,.zip"></label>
+            <span class="file-count" id="matDropPlan">0 份</span>
           </div>
         </div>
         <div class="mat-cat" data-cat="other">
-          <div class="mat-cat-hd"><span class="mat-cat-no">④</span><b>其他</b><span class="mat-cat-opt">选交</span><span class="mat-cat-cnt" id="matCntOther">0 份</span></div>
+          <div class="mat-cat-hd"><span class="mat-cat-no">④</span><b>其他</b><span class="mat-cat-opt">选交</span></div>
           <div class="mat-cat-tip">未归入前三类的补充材料，任意非可执行文件</div>
-          <div class="mat-drop mat-drop-sm" data-drop="other">
-            <div class="mat-drop-ic">📎</div>
-            <div class="mat-drop-tx"><b>拖到「其他」区</b><span>电脑拖拽 / 手机点选，可一次多份</span></div>
-            <label class="btn primary file-btn">选择文件<input type="file" data-mat-file="other" multiple hidden></label>
+          <div class="import-drop" data-drop="other">
+            <div class="imp-ic">📎</div>
+            <div class="imp-tx"><b>拖到「其他」区导入</b>电脑拖拽 / 手机点选，可一次多份（每类一次最多 30 份）</div>
+            <label class="btn primary sm file-btn">导入文件<input type="file" data-mat-file="other" multiple hidden accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"></label>
+            <span class="file-count" id="matDropOther">0 份</span>
           </div>
         </div>
       </div>
@@ -766,14 +965,17 @@ textarea.fin{min-height:84px;resize:vertical}
     </section>
     <section class="panel" style="margin-top:14px">
       <div class="toolbar">
-        <div><h2 style="font-size:16px;margin:0">已收集的配套材料</h2><div class="t-sub">后台统一汇总，四类分别归档，可下载每份原文件</div></div>
+        <div><h2 style="font-size:16px;margin:0">已收集的配套材料</h2><div class="t-sub">按提交部门（项目）分组归档，点开部门看其提交的各类资料，可下载每份原文件</div></div>
         <div class="spacer"></div>
         <span class="badge" id="matMyCount">0 份</span>
         <button class="btn ghost sm" type="button" data-cal="matRefresh">刷新</button>
       </div>
-      <div class="table-wrap"><table class="tbl"><thead><tr>
-        <th>类别</th><th>文件名 / 策划案类型</th><th>提交人</th><th>提交部门</th><th>大小</th><th>时间</th><th>操作</th>
-      </tr></thead><tbody id="matMyList"></tbody></table></div>
+      <div class="toolbar">
+        <input class="inp" id="matMyQ" placeholder="搜索文件名 / 提交人" style="flex:1 1 200px">
+        <select class="inp sel" id="matMyDept"><option value="">全部部门</option></select>
+        <select class="inp sel" id="matMyCat"><option value="">全部类别</option></select>
+      </div>
+      <div id="matMyList" class="mat-groups-host"></div>
       <div class="empty" id="matMyEmpty" hidden>还没有人上传配套材料</div>
     </section>
     <section class="panel panel-pad">
@@ -787,7 +989,8 @@ textarea.fin{min-height:84px;resize:vertical}
         <div class="cal-field"><label for="calFrom">提交人</label><input class="inp" id="calFrom" maxlength="40" placeholder="留空则记为未登记"></div>
         <div class="cal-field"><label for="calDept">提交部门（选填）</label><input class="inp" id="calDept" maxlength="40" placeholder="自动带出身份登记里的部门，可修改"></div>
         <div class="cal-field"><label>附件（图片 / 文件，可多选）</label>
-          <div><label class="btn ghost file-btn">选择附件<input type="file" id="calFiles" multiple hidden></label></div>
+          <div><label class="btn ghost file-btn">选择附件<input type="file" id="calFiles" multiple hidden></label>
+            <label class="btn ghost file-btn camera-only">拍照上传<input type="file" id="calCameraFile" accept="image/*" capture="environment" hidden></label></div>
         </div>
       </div>
       <div class="cal-chips" id="calFileList"></div>
@@ -804,6 +1007,14 @@ textarea.fin{min-height:84px;resize:vertical}
         <span class="badge" id="calMyCount">0 项</span>
         <button class="btn primary sm" type="button" data-cal="exportSel">导出所选</button>
       </div>
+      <div class="toolbar">
+        <input class="inp" id="calMyQ" placeholder="搜索事由 / 提交人" style="flex:1 1 200px">
+        <select class="inp sel" id="calMyDept"><option value="">全部部门</option></select>
+        <select class="inp sel" id="calMyStatus">
+          <option value="">全部状态</option><option value="pending">待受理</option>
+          <option value="approved">已通过</option><option value="rejected">已驳回</option>
+        </select>
+      </div>
       <div class="table-wrap"><table class="tbl"><thead><tr>
         <th></th><th>事由 / 需要</th><th>提交人</th><th>提交部门</th><th>状态</th><th>附件</th><th>驳回理由</th><th>时间</th>
       </tr></thead><tbody id="calMyList"></tbody></table></div>
@@ -815,7 +1026,7 @@ textarea.fin{min-height:84px;resize:vertical}
   <section class="page" id="page-calaudit" hidden>
     <section class="panel lock-panel" id="calLock">
       <div class="lk-ic">🗓️</div><h2>行事历审核端需验证身份</h2>
-      <p>凭行事历审核密钥进入：可统一汇总并按类别导出全部配套材料，可将「待受理」项目置为「通过」，或填写理由后「驳回」；可删除已通过 / 已驳回的项目，支持多项同时导出。</p>
+      <p>凭行事历审核密钥进入：可统一汇总并按提交部门（项目）分组导出全部配套材料，可将「待受理」项目置为「通过」，或填写理由后「驳回」；可删除已通过 / 已驳回的项目，支持多项同时导出。</p>
       <div class="lock-row">
         <input class="inp secret" id="calKey" type="text" autocomplete="off" inputmode="text" placeholder="输入行事历审核密钥">
         <button class="btn ghost sm" type="button" data-cal="toggleSecret">显示</button>
@@ -825,26 +1036,24 @@ textarea.fin{min-height:84px;resize:vertical}
     <div id="calBody" hidden>
       <section class="panel panel-pad mat-panel">
         <div class="toolbar">
-          <div><h2 style="font-size:16px;margin:0">配套材料汇总 · 学期末按类别导出</h2><div class="t-sub">四类分开归档；可导出全部，也可每个类别单独导出一个压缩包</div></div>
+          <div><h2 style="font-size:16px;margin:0">配套材料汇总 · 学期末按部门（项目）导出</h2><div class="t-sub">按提交部门分组归档；可导出全部，也可在部门里单独导出某部门</div></div>
           <div class="spacer"></div>
           <span class="badge info" id="matAuditCount">0 份</span>
           <button class="btn ghost sm" type="button" data-cal="matRefresh">刷新</button>
           <button class="btn ghost sm danger" type="button" data-cal="matDelSel">删除所选</button>
         </div>
         <div class="mat-export-row">
-          <button class="btn primary sm" type="button" id="matExportAll" data-cal="matExportAll">导出全部（按类别分文件夹）</button>
-          <button class="btn ghost sm" type="button" data-cal="matExportCat" data-cat="roster">① 导出人员名单.zip</button>
-          <button class="btn ghost sm" type="button" data-cal="matExportCat" data-cat="photos">② 导出活动照片.zip</button>
-          <button class="btn ghost sm" type="button" data-cal="matExportCat" data-cat="plan">③ 导出策划案.zip</button>
-          <button class="btn ghost sm" type="button" data-cal="matExportCat" data-cat="other">④ 导出其他.zip</button>
+          <button class="btn primary sm" type="button" id="matExportAll" data-cal="matExportAll">导出全部（按部门→类别）</button>
+        </div>
+        <div class="toolbar">
+          <input class="inp" id="matAuditQ" placeholder="搜索文件名 / 提交人" style="flex:1 1 200px">
+          <select class="inp sel" id="matAuditDept"><option value="">全部部门</option></select>
+          <select class="inp sel" id="matAuditCat"><option value="">全部类别</option></select>
         </div>
         <section class="stats" id="matStats"></section>
-        <div class="table-wrap"><table class="tbl"><thead><tr>
-          <th style="width:38px"><label class="cal-all"><input type="checkbox" id="matAuditSelAll"></label></th>
-          <th>类别</th><th>文件名 / 策划案类型</th><th>提交人</th><th>提交部门</th><th>大小</th><th>时间</th><th class="c-act">操作</th>
-        </tr></thead><tbody id="matAuditList"></tbody></table></div>
+        <div id="matAuditList" class="mat-groups-host"></div>
         <div class="empty" id="matAuditEmpty" hidden>暂无已收集的材料</div>
-        <p class="hint" style="margin-top:10px">「导出全部」会生成一个压缩包，<b>内部按「人员名单 / 活动照片 / 策划案 / 其他」分成独立文件夹</b>，各类别的文件分别存放；四个分类按钮则会<b>各自生成一个只含该类别的独立压缩包</b>。每份文件按「序号_提交部门_提交人」分文件夹（未填部门时为「序号_提交人」），旧版上传的总包归入「历史总包」。导出前服务端逐份重算 SHA-256 与 CRC 并与上传记录比对，<b>任一不一致即中止导出</b>；导出的是上传时的原始字节，并附导出清单（含类别、策划案类型、提交部门与 SHA-256）与提交规范说明，默认保存到桌面。</p>
+        <p class="hint" style="margin-top:10px">审核端按<b>提交部门（项目）</b>分组：点击部门展开，即可查看该部门提交的「人员名单 / 活动照片 / 策划案 / 其他」各类资料，并可在部门内逐份下载或删除，或一键<b>导出该部门</b>。顶部「导出全部」会生成一个压缩包，<b>顶层按部门分成独立文件夹，每个部门内再按四类分成独立子文件夹</b>，各类别的文件分别存放；旧版上传的总包归入「历史总包」。导出前服务端逐份重算 SHA-256 与 CRC 并与上传记录比对，<b>任一不一致即中止导出</b>；导出的是上传时的原始字节，并附导出清单（含类别、策划案类型、提交部门与 SHA-256）与提交规范说明，默认保存到桌面。</p>
       </section>
       <section class="stats" id="calStats"></section>
       <section class="panel">
@@ -853,10 +1062,14 @@ textarea.fin{min-height:84px;resize:vertical}
             <option value="all">全部项目</option><option value="pending">待受理</option>
             <option value="approved">已通过</option><option value="rejected">已驳回</option>
           </select>
+          <input class="inp" id="calAuditQ" placeholder="搜索事由 / 提交人" style="flex:1 1 180px">
+          <select class="inp sel" id="calAuditDept"><option value="">全部部门</option></select>
           <div class="spacer"></div>
           <label class="cal-all"><input type="checkbox" id="calAuditSelAll"> 全选</label>
           <span class="badge info" id="calAuditCount">0 项</span>
           <button class="btn ghost sm" type="button" data-cal="refresh">刷新</button>
+          <button class="btn primary sm" type="button" data-cal="batchApprove">批量通过</button>
+          <button class="btn amber sm" type="button" data-cal="batchRejectOpen">批量驳回</button>
           <button class="btn primary sm" type="button" data-cal="exportSel">导出所选</button>
           <button class="btn ghost sm" type="button" data-cal="delSel">删除所选</button>
           <button class="btn ghost sm" type="button" data-cal="logout">退出角色</button>
@@ -912,9 +1125,9 @@ textarea.fin{min-height:84px;resize:vertical}
   <section class="page" id="page-history" hidden>
     <section class="panel lock-panel" id="historyLock">
       <div class="lk-ic">🔒</div><h2>全部历史需最高管理权限</h2>
-      <p>输入管理密钥后可查看全部单据与统计。</p>
+      <p>报销端各功能已统一为同一把密钥，输入后即可查看全部单据与统计。</p>
       <div class="lock-row">
-        <input class="inp secret" id="histKey" type="text" autocomplete="off" inputmode="text" placeholder="输入管理密钥">
+        <input class="inp secret" id="histKey" type="text" autocomplete="off" inputmode="text" placeholder="输入报销端统一密钥">
         <button class="btn ghost sm" data-act="toggleSecret" data-for="histKey">显示</button>
         <button class="btn primary" data-act="unlock" data-target="history">解锁</button>
       </div>
@@ -924,8 +1137,10 @@ textarea.fin{min-height:84px;resize:vertical}
       <section class="panel">
         <div class="toolbar">
           <input class="inp" id="hSearch" placeholder="搜索编号 / 姓名 / 事由 / 书院 / 付款方式">
-          <select class="inp sel" id="hFilter"><option value="all">全部</option><option value="ing">流转中</option><option value="done">已完成</option><option value="rej">已退回</option></select>
+          <select class="inp sel" id="hFilter"><option value="all">全部</option><option value="ing">流转中</option><option value="done">已完成</option><option value="rej">已退回</option><option value="wd">已撤回</option></select>
+          <select class="inp sel" id="hYear"><option value="all">全部学年</option></select>
           <div class="spacer"></div>
+          <button class="btn ghost sm" data-act="exportCsv">导出明细CSV</button>
           <button class="btn ghost sm" data-act="exportAll">导出当前结果</button>
         </div>
         <div class="table-wrap"><table class="tbl"><thead><tr>
@@ -940,9 +1155,9 @@ textarea.fin{min-height:84px;resize:vertical}
   <section class="page" id="page-audit" hidden>
     <section class="panel lock-panel" id="auditLock">
       <div class="lk-ic">🛡️</div><h2>报销审核端需验证身份</h2>
-      <p>审核员可推进流程与退回，最高管理还可以删除项目。</p>
+      <p>报销端各功能已统一为同一把密钥，解锁即为最高管理，可推进流程、退回并删除项目。</p>
       <div class="lock-row">
-        <input class="inp secret" id="audKey" type="text" autocomplete="off" inputmode="text" placeholder="输入审核密钥">
+        <input class="inp secret" id="audKey" type="text" autocomplete="off" inputmode="text" placeholder="输入报销端统一密钥">
         <button class="btn ghost sm" data-act="toggleSecret" data-for="audKey">显示</button>
         <button class="btn primary" data-act="unlock" data-target="audit">解锁</button>
       </div>
@@ -952,18 +1167,25 @@ textarea.fin{min-height:84px;resize:vertical}
       <section class="panel">
         <div class="toolbar">
           <select class="inp sel" id="aFilter"><option value="all">全部单据</option><option value="ing">流转中</option><option value="done">已完成</option><option value="rej">已退回</option></select>
+          <label class="chk"><input type="checkbox" id="aSelectAll"> 全选</label>
+          <span class="badge info" id="aSelCount">已选 0 条</span>
           <div class="spacer"></div>
           <span class="badge info" id="aRoleTag">审核员</span>
+          <button class="btn primary sm" data-act="auditBatchAdvance">批量通过</button>
+          <button class="btn amber sm" data-act="auditBatchReject">批量退回</button>
+          <button class="btn ghost sm" data-act="exportAuditCsv">导出操作记录</button>
+          <button class="btn ghost sm" data-act="exportCsv">导出明细CSV</button>
           <button class="btn ghost sm" data-act="roleLogout">退出角色</button>
         </div>
         <div class="table-wrap"><table class="tbl"><thead><tr>
-          <th>报销事由</th><th>提交人</th><th>类型</th><th>金额</th><th>阶段</th><th>材料</th><th class="c-act"></th>
+          <th class="c-check"></th><th>报销事由</th><th>提交人</th><th>类型</th><th>金额</th><th>阶段</th><th>材料</th><th class="c-act"></th>
         </tr></thead><tbody id="auditTbody"></tbody></table></div>
         <div class="empty" id="auditEmpty" hidden>没有符合条件的单据</div>
       </section>
       <section class="panel panel-pad">
         <h2>审核操作说明</h2>
         <p class="hint">点击任意单据打开详情：可推进或回退流程、填写原因后退回、一键导出该单全部材料。删除项目仅最高管理可用。</p>
+        <p class="hint">键盘快捷键（打开单据详情后生效，输入框内不触发）：<b>→</b> 推进到下一阶段 · <b>R</b> 退回申请 · <b>P</b> 打印该单 · <b>Esc</b> 关闭。推进与退回均需二次确认。</p>
       </section>
     </div>
   </section>
@@ -1123,6 +1345,18 @@ textarea.fin{min-height:84px;resize:vertical}
           </ol>
         </details>
       </section>
+      <section class="dcard" id="bgmSettingCard">
+        <h3>♪ 背景音乐（所有人可用）</h3>
+        <p>不限制角色，任何打开链接的人都能使用。默认<b>关闭</b>，点页头「♪ 背景音乐」或下方曲目才开始播放，不会自动播放。内置曲目为《孤星 Lone Trail》，也可以添加自己的 MP3：点「添加我的 MP3」选择本机文件，加入下方列表后点曲目播放。自备音乐只保存在当前浏览器（IndexedDB），不上传、不参与多端同步与导出；换设备需重新添加。</p>
+        <div style="font-size:13px;color:var(--text2);margin-bottom:6px">音量 <span id="bgmVolVal">35%</span></div>
+        <input type="range" id="bgmVol" min="0" max="100" value="35" style="width:100%">
+        <div style="font-size:13px;color:var(--text2);margin:12px 0 4px">曲目列表（点曲目即可播放）</div>
+        <div id="bgmList"></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn ghost sm" data-act="bgmAdd">＋ 添加我的 MP3</button>
+          <input type="file" id="bgmFile" accept=".mp3,audio/mpeg" multiple hidden>
+        </div>
+      </section>
       <section class="dcard">
         <h3>备份与恢复（JSON）</h3>
         <p>导出单据与公告，可在另一台设备恢复。</p>
@@ -1154,6 +1388,10 @@ textarea.fin{min-height:84px;resize:vertical}
         <h3>存储状态</h3>
         <p>查看当前设备保存的单据、公告与材料数量。</p>
         <p class="hint" id="storeInfo">—</p>
+        <div class="row" style="margin-top:8px">
+          <button class="btn ghost sm" data-act="filterReset">重置各页筛选条件</button>
+        </div>
+        <p class="hint">筛选条件只记在本机，便于下次进入时保持；点此可一键恢复默认。</p>
       </section>
       <section class="dcard" style="grid-column:1/-1">
         <h3>界面外观 · OPERATOR ARCHIVE</h3>
@@ -1187,7 +1425,7 @@ textarea.fin{min-height:84px;resize:vertical}
           <h3>项目管理 · 最高权限删除</h3>
           <p>仅最高管理可删除项目及其全部材料；删除会同步到其它设备，操作前二次确认。</p>
           <div class="row" id="adminUnlockRow">
-            <input class="inp secret" id="dataAdminKey" type="text" autocomplete="off" inputmode="text" placeholder="输入最高管理密钥以解锁删除权限" style="flex:1;min-width:220px;width:auto;margin-bottom:0">
+            <input class="inp secret" id="dataAdminKey" type="text" autocomplete="off" inputmode="text" placeholder="输入报销端统一密钥以解锁删除权限" style="flex:1;min-width:220px;width:auto;margin-bottom:0">
             <button class="btn ghost sm" data-act="toggleSecret" data-for="dataAdminKey">显示</button>
             <button class="btn primary sm" data-act="unlockDataAdmin">解锁最高管理</button>
             <button class="btn ghost sm" data-act="dataRoleLogout">退出角色</button>
@@ -1215,6 +1453,7 @@ textarea.fin{min-height:84px;resize:vertical}
   <div class="drawer-bd" id="drawerBody"></div>
   <div class="drawer-ft">
     <label class="btn ghost file-btn">添加本地材料<input type="file" id="drawerAddFile" multiple hidden></label>
+    <label class="btn ghost file-btn camera-only">拍照<input type="file" id="drawerCameraFile" accept="image/*" capture="environment" hidden></label>
     <button class="btn primary" data-act="exp1">一键导出本单</button>
   </div>
   <div class="drawer-audit" id="drawerAuditBar" hidden></div>
@@ -1245,6 +1484,9 @@ textarea.fin{min-height:84px;resize:vertical}
     <div class="pg-track"><div class="pg-fill" id="pgFill"></div></div><p id="pgText">准备中</p></div>
 </div>
 <div class="toast" id="toast" hidden></div>
+
+<!-- 报销单打印专用容器（屏幕隐藏，仅 @media print 显示） -->
+<div id="printSheet"></div>
 
 <script src="./zip.js"></script>
 <script src="./visual.js"></script>

@@ -80,6 +80,19 @@
     var m = String(p || '').split('?')[0].match(/\.([a-zA-Z0-9]+)$/);
     return m ? m[1].toLowerCase() : 'bin';
   }
+  /* OOXML 文档（docx/xlsx/pptx）本质都是 ZIP 容器，文件头同为 PK\x03\x04。
+   * 仅凭魔数会把它误判成 .zip，导出时扩展名被改掉导致 Word/WPS 打不开。
+   * ZIP 的 local file header 中文件名恒为明文 ASCII，直接扫描特征部件路径即可区分。 */
+  function sniffOoxml(buf) {
+    var b = toUint8(buf), s = '', step = 0x8000;
+    for (var i = 0; i < b.length; i += step) {
+      s += String.fromCharCode.apply(null, b.subarray(i, Math.min(i + step, b.length)));
+    }
+    if (s.indexOf('word/document.xml') >= 0) return { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ext: 'docx', image: false };
+    if (s.indexOf('xl/workbook.xml') >= 0 || s.indexOf('xl/worksheets/') >= 0) return { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ext: 'xlsx', image: false };
+    if (s.indexOf('ppt/presentation.xml') >= 0) return { mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', ext: 'pptx', image: false };
+    return null;
+  }
   /* 按文件头判定真实类型：避免声明扩展名与内容不符时，图片被写成 .txt/.bin 而打不开 */
   function sniff(buf) {
     var b = toUint8(buf), n = b.length;
@@ -97,8 +110,11 @@
       return { mime: 'image/bmp', ext: 'bmp', image: true };
     if (n >= 5 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46)
       return { mime: 'application/pdf', ext: 'pdf', image: false };
-    if (n >= 4 && b[0] === 0x50 && b[1] === 0x4B && b[2] === 0x03 && b[3] === 0x04)
+    if (n >= 4 && b[0] === 0x50 && b[1] === 0x4B && b[2] === 0x03 && b[3] === 0x04) {
+      var oo = sniffOoxml(buf);
+      if (oo) return oo;
       return { mime: 'application/octet-stream', ext: 'zip', image: false };
+    }
     return null;
   }
   var EXT_MIME = {
@@ -132,10 +148,59 @@
     var n = 0; Object.keys(r.materials || {}).forEach(function (k) { n += (r.materials[k] || []).length; });
     return n;
   }
-  function stageLabel(r) { return r.rejected ? '已退回' : (STAGES[r.stage] || STAGES[0]).name; }
+  /* ---------- 材料补充批次 / 撤回（向后兼容：旧记录无字段时按默认值处理）----------
+   * 每份材料带 round：1=首次提交，2=第2次补充…；addedAt/addedBy 记录来源。
+   * 单据带 withdrawn（是否已撤回）、withdrawLog（撤回历史）、supplementLog（补充历史）。 */
+  function matRound(f) { return Math.max(1, Number(f && f.round) || 1); }
+  function nextRound(r) {
+    var mx = 1;
+    Object.keys(r.materials || {}).forEach(function (k) {
+      (r.materials[k] || []).forEach(function (f) { mx = Math.max(mx, matRound(f)); });
+    });
+    return mx + 1;
+  }
+  function roundLabel(n) { return n <= 1 ? '首次提交' : ('第' + n + '次补充'); }
+  function isWithdrawn(r) { return !!(r && r.withdrawn); }
+  /* ---------- 学年归档：9 月 1 日至次年 8 月 31 日为一学年，以起始年命名 ---------- */
+  function academicYear(ts) {
+    var d = new Date(Number(ts) || Date.now());
+    var y = d.getFullYear(), m = d.getMonth() + 1;
+    return m >= 9 ? y : y - 1;
+  }
+  function currentAcademicYear() { return academicYear(Date.now()); }
+  /* 已完成的往年单据自动归档只读（当年不归档，便于随时修正） */
+  function isArchived(r) {
+    if (!r || r.rejected || isWithdrawn(r) || Number(r.stage) < 4) return false;
+    return academicYear(r.createdAt) < currentAcademicYear();
+  }
+  function whoAmI() { return state.user ? state.user.username : (adminOn ? adminName : (state.role ? '审核员' : '登记用户')); }
+  function stageLabel(r) {
+    if (isWithdrawn(r)) return '已撤回';
+    return r.rejected ? '已退回' : (STAGES[r.stage] || STAGES[0]).name;
+  }
   function stageTag(r) {
+    if (isWithdrawn(r)) return '<span class="tag wd">已撤回</span>';
     return r.rejected ? '<span class="tag rj">已退回</span>'
       : '<span class="tag s' + Math.min(4, Math.max(0, Number(r.stage) || 0)) + '">' + esc(stageLabel(r)) + '</span>';
+  }
+  /* ---------- 流程时效：单据在当前阶段已滞留天数（只读派生，不落盘） ----------
+   * 以 stageLog 中当前阶段的时间戳为准；已完成 / 退回 / 撤回的单据不计滞留。
+   * 超过 OVERDUE_DAYS 视为超期，列表标红并显示催办标记。 */
+  var OVERDUE_DAYS = 7;
+  function staleDays(r) {
+    if (!r || isWithdrawn(r) || r.rejected || Number(r.stage) >= 4) return 0;
+    var stageAt = 0;
+    if (r.stageLog) stageAt = Number(r.stageLog[r.stage] || r.stageLog[0]) || 0;
+    if (!stageAt) stageAt = Number(r.createdAt) || 0;
+    if (!stageAt) return 0;
+    return Math.max(0, Math.floor((Date.now() - stageAt) / 86400000));
+  }
+  function staleTag(r) {
+    var d = staleDays(r);
+    if (!d) return '';
+    var over = d >= OVERDUE_DAYS;
+    return '<span class="stale' + (over ? ' over' : '') + '" title="当前阶段已滞留 ' + d + ' 天">' +
+      (over ? '⚠ 滞留 ' + d + ' 天' : '滞留 ' + d + ' 天') + '</span>';
   }
   function genId(p) { return (p || 'R') + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); }
   function uid(p) { return (p || 'f') + Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
@@ -378,7 +443,8 @@
     try {
       return apiFetch('./api/file', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: key, data: bytesToBase64(b) })
+        body: JSON.stringify({ key: key, data: bytesToBase64(b) }),
+        timeoutMs: 120000
       }).catch(function () { });
     } catch (e) { return Promise.resolve(); }
   }
@@ -420,9 +486,10 @@
   /* ---------- 状态与持久化 ---------- */
   var state = { records: [], announcements: [], tombs: {}, user: null, role: null, lastRead: 0 };
   var adminOn = false, adminName = '';   // 管理员登录态：由服务端 HttpOnly 会话凭证确认，本机只缓存显示状态
-  var selected = new Set(), currentId = null, currentTab = 'work', formFiles = {};
+  var selected = new Set(), auditSelected = new Set(), currentId = null, currentTab = 'work', formFiles = {};
   var pgDone = 0, pgTotal = 1, _modalYes = null;
   var _lastIds = { records: null, announcements: null };
+  var workAutoFallback = false;   /* 初始化时因非最高管理落到「我的进度」，管理员态恢复后自动回工作台 */
 
   function cleanRec(r) {
     return JSON.parse(JSON.stringify(r, function (k, v) { return k === '_buf' ? undefined : v; }));
@@ -473,9 +540,11 @@
     } catch (e) { return false; }
   }
 
-  /* ---------- 权限密钥：前端仅保存摘要，界面与源码均不出现明文 ---------- */
+  /* ---------- 权限密钥：前端仅保存摘要，界面与源码均不出现明文 ----------
+   * 报销端权限已统一：审核 / 全部历史 / 删除项目 / 管理员登录均用同一把密钥，
+   * 摘要一致，keyRole 优先判为 admin，一次解锁即最高管理并换票放行全部功能。 */
   var KEY_HASH = {
-    admin: '183f972c7a85d68def4902d437b355c4789698ed5bf8d9d9806b65d9caa59ef7',
+    admin: 'e2cc1194785e6353b454b81a6c5fe21957fe080c7c9048703831c3201137cf77',
     audit: 'e2cc1194785e6353b454b81a6c5fe21957fe080c7c9048703831c3201137cf77'
   };
   /* 同步 SHA-256（纯 JS，file:// 下也可用）：把输入与本地摘要比对，避免明文落盘 */
@@ -491,8 +560,15 @@
   ];
   function rotr32(x, n) { return (x >>> n) | (x << (32 - n)); }
   function sha256(msg) {
-    var raw = unescape(encodeURIComponent(String(msg || ''))), bytes = [], i, t;
-    for (i = 0; i < raw.length; i++) bytes.push(raw.charCodeAt(i) & 255);
+    var bytes = [], i, t;
+    /* 直接接受二进制缓冲区（用于文件内容比对）；字符串仍按 UTF-8 处理 */
+    if (msg && typeof msg === 'object' && typeof msg.length === 'number' &&
+        (msg instanceof Uint8Array || Object.prototype.toString.call(msg) === '[object Uint8Array]')) {
+      for (i = 0; i < msg.length; i++) bytes.push(msg[i]);
+    } else {
+      var raw = unescape(encodeURIComponent(String(msg || '')));
+      for (i = 0; i < raw.length; i++) bytes.push(raw.charCodeAt(i) & 255);
+    }
     var bits = bytes.length * 8;
     bytes.push(0x80);
     while (bytes.length % 64 !== 56) bytes.push(0);
@@ -569,11 +645,50 @@
     return true;
   }
 
-  /* ---------- 筛选 ---------- */  /* ---------- 筛选 ---------- */
+  /* ---------- 筛选 ----------
+   * 统一按提交时间倒序的快照，避免多处重复 slice+sort。 */
+  function sortedRecords() {
+    return state.records.slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+  }
+  /* ---------- 筛选条件记忆（本机 localStorage，按模块独立） ----------
+   * 只记忆筛选控件的取值，不记忆数据；动态下拉（部门/阶段/类型）的选项由渲染函数填充，
+   * 恢复时若选项尚不存在则保留待下次填充后再套用。 */
+  var K_FILTER = 'cy_web_v2_filters';
+  var FILTER_IDS = ['wSearch', 'wStage', 'wType', 'hSearch', 'hFilter', 'hYear', 'aFilter'];
+  function filterState() {
+    try { var s = JSON.parse(localStorage.getItem(K_FILTER) || 'null'); if (s && typeof s === 'object') return s; } catch (e) { }
+    return {};
+  }
+  function filterSaveOne(id) {
+    var el = $(id); if (!el) return;
+    var s = filterState(); s[id] = el.value;
+    try { localStorage.setItem(K_FILTER, JSON.stringify(s)); } catch (e) { }
+  }
+  function filterRestore() {
+    var s = filterState();
+    FILTER_IDS.forEach(function (id) {
+      var el = $(id);
+      if (el && Object.prototype.hasOwnProperty.call(s, id)) {
+        /* 静态下拉（hFilter/aFilter）选项恒定，可直接套用；动态下拉若当前无该选项则跳过，
+         * 由 initFormSelects 填充后再次调用本函数补齐。 */
+        if (el.tagName === 'SELECT' && s[id] !== '' && !el.querySelector('option[value="' + String(s[id]).replace(/"/g, '') + '"]')) return;
+        el.value = s[id];
+      }
+    });
+  }
+  function filterClear() {
+    try { localStorage.removeItem(K_FILTER); } catch (e) { }
+    FILTER_IDS.forEach(function (id) { var el = $(id); if (el && el.tagName === 'INPUT') el.value = ''; });
+    filterRestore();
+    if (window.CyCalendar && window.CyCalendar.clearFilters) window.CyCalendar.clearFilters();
+    renderAll();
+    toast('各页筛选条件已重置');
+  }
   function workFiltered() {
     var q = ($('wSearch').value || '').trim().toLowerCase();
     var st = $('wStage').value, ty = $('wType').value;
     return state.records.filter(function (r) {
+      if (isWithdrawn(r)) return false;
       if (st !== '' && String(r.stage) !== st) return false;
       if (ty !== '' && r.type !== ty) return false;
       if (!q) return true;
@@ -582,9 +697,12 @@
   }
   function histFiltered() {
     var q = ($('hSearch').value || '').trim().toLowerCase(), f = $('hFilter').value;
-    return state.records.slice().sort(function (a, b) { return b.createdAt - a.createdAt; }).filter(function (r) {
-      if (f === 'ing' && (r.rejected || r.stage >= 4)) return false;
-      if (f === 'done' && (r.rejected || r.stage < 4)) return false;
+    var yr = $('hYear') ? $('hYear').value : 'all';
+    return sortedRecords().filter(function (r) {
+      if (yr !== 'all' && String(academicYear(r.createdAt)) !== yr) return false;
+      if (f === 'wd') return isWithdrawn(r);
+      if (f === 'ing' && (isWithdrawn(r) || r.rejected || r.stage >= 4)) return false;
+      if (f === 'done' && (isWithdrawn(r) || r.rejected || r.stage < 4)) return false;
       if (f === 'rej' && !r.rejected) return false;
       if (q) {
         var hay = [r.id, r.name, r.reason, r.type, r.academy, r.dept, r.payMethod].filter(Boolean).join(' ').toLowerCase();
@@ -595,7 +713,8 @@
   }
   function auditFiltered() {
     var f = $('aFilter').value;
-    return state.records.slice().sort(function (a, b) { return b.createdAt - a.createdAt; }).filter(function (r) {
+    return sortedRecords().filter(function (r) {
+      if (isWithdrawn(r)) return false;
       if (f === 'ing') return !r.rejected && r.stage < 4;
       if (f === 'done') return !r.rejected && r.stage >= 4;
       if (f === 'rej') return !!r.rejected;
@@ -610,8 +729,7 @@
   }
   function trackList() {
     var u = state.user ? state.user.username : '';
-    return state.records.filter(function (r) { return (r.userId || r.name || '') === u; })
-      .sort(function (a, b) { return b.createdAt - a.createdAt; });
+    return sortedRecords().filter(function (r) { return (r.userId || r.name || '') === u; });
   }
 
   /* ---------- 渲染 ---------- */
@@ -633,23 +751,28 @@
       statHtml('已退回', String(list.filter(function (r) { return !!r.rejected; }).length));
   }
   function auditStatsHtml(list) {
-    return statHtml('审核中', String(list.filter(function (r) { return !r.rejected && r.stage >= 1; }).length)) +
-      statHtml('已签字', String(list.filter(function (r) { return !r.rejected && r.stage >= 2; }).length)) +
-      statHtml('计财处', String(list.filter(function (r) { return !r.rejected && r.stage >= 3; }).length)) +
-      statHtml('已完成', String(list.filter(function (r) { return !r.rejected && r.stage >= 4; }).length), 'c');
+    var act = list.filter(function (r) { return !isWithdrawn(r); });
+    return statHtml('审核中', String(act.filter(function (r) { return !r.rejected && r.stage >= 1; }).length)) +
+      statHtml('已签字', String(act.filter(function (r) { return !r.rejected && r.stage >= 2; }).length)) +
+      statHtml('计财处', String(act.filter(function (r) { return !r.rejected && r.stage >= 3; }).length)) +
+      statHtml('已完成', String(act.filter(function (r) { return !r.rejected && r.stage >= 4; }).length), 'c');
   }
   function rowHtml(r, opts) {
     var o = opts || {}, h = '<tr data-id="' + esc(r.id) + '">';
-    if (o.checkbox) h += '<td class="c-check" data-label="选择"><input type="checkbox" class="rowchk" data-id="' + esc(r.id) + '" ' + (selected.has(r.id) ? 'checked' : '') + '></td>';
+    if (o.checkbox) {
+      var sel = o.selSet || selected;
+      h += '<td class="c-check" data-label="选择"><input type="checkbox" class="rowchk' + (o.selSet ? ' achk' : '') + '" data-id="' + esc(r.id) + '" ' + (sel.has(r.id) ? 'checked' : '') + '></td>';
+    }
     h += '<td data-label="报销事由"><div>' + esc(r.reason) + '</div><div class="t-sub">' + esc(r.id) + '</div></td>' +
       '<td data-label="提交人"><div>' + esc(r.name) + '</div><div class="t-sub">' + esc(r.dept || '—') + '</div></td>' +
       '<td data-label="类型">' + esc(r.type || '—') + '</td>' +
       '<td data-label="金额"><span class="money">' + fmtMoney(r.total) + '</span></td>' +
-      '<td data-label="阶段">' + stageTag(r) + '</td>' +
+      '<td data-label="阶段">' + stageTag(r) + (o.showStale ? '<div>' + staleTag(r) + '</div>' : '') + '</td>' +
       '<td data-label="材料">' + countMats(r) + ' 份</td>';
     if (o.showTime) h += '<td data-label="提交时间">' + fmtDate(r.createdAt) + '</td>';
     h += '<td class="c-act" data-label="操作">' +
       '<button class="btn primary sm" data-act="open" data-id="' + esc(r.id) + '">详情</button> ' +
+      (o.copy ? '<button class="btn ghost sm" data-act="copyRec" data-id="' + esc(r.id) + '">复制新建</button> ' : '') +
       '<button class="btn ghost sm" data-act="exp1" data-id="' + esc(r.id) + '">导出</button></td></tr>';
     return h;
   }
@@ -678,7 +801,192 @@
     var lr = state.lastRead || 0;
     return state.announcements.filter(function (a) { return (a.updatedAt || a.createdAt || 0) > lr; }).length;
   }
-  function renderBadges() { $('annDot').hidden = unreadCount() === 0; }
+  function renderBadges() {
+    $('annDot').hidden = unreadCount() === 0;
+    var nd = $('noticeDot'); if (nd) nd.hidden = noticeUnreadCount() === 0;
+    var td = $('todoDot'); if (td) td.hidden = todoItems().length === 0;
+  }
+
+  /* ---------- 站内通知中心 ----------
+   * 通知完全从单据事件日志派生（退回 / 阶段推进 / 重新提交 / 材料补充），
+   * 事件本身已随 state 跨设备同步，因此无需新增落盘字段、无需服务端改动。
+   * 已读水位只存本机 localStorage，按"当前身份 + 全局"两个维度记录。 */
+  var K_NOTICE = 'cy_web_v2_notice';
+  function noticeState() {
+    try { var s = JSON.parse(localStorage.getItem(K_NOTICE) || 'null'); if (s && typeof s === 'object') return s; } catch (e) { }
+    return {};
+  }
+  function noticeWatermark() {
+    var s = noticeState();
+    return Number(s[whoAmI()] || s.__all__ || 0) || 0;
+  }
+  function noticeMarkRead() {
+    var s = noticeState(); s[whoAmI()] = Date.now();
+    try { localStorage.setItem(K_NOTICE, JSON.stringify(s)); } catch (e) { }
+    renderBadges();
+  }
+  function noticeEvents() {
+    var me = state.user ? state.user.username : '';
+    var out = [];
+    state.records.forEach(function (r) {
+      var mine = me && ((r.userId || r.name || '') === me);
+      (auditEventsOf(r) || []).forEach(function (x) {
+        /* 只保留与提交人相关的"结果类"事件：退回、阶段推进、重新提交、材料补充；
+         * 提交/撤回/删除材料由本人操作，不产生通知。审核员与最高管理看到全部单据的结果事件。 */
+        if (x.kind !== 'reject' && x.kind !== 'stage' && x.kind !== 'resubmit' && x.kind !== 'supplement') return;
+        if (!isAuditor() && !mine) return;
+        out.push({ id: r.id, reason: r.reason || '单据', at: x.at, kind: x.kind, text: x.text, by: x.by });
+      });
+      /* @ 提及：被提及者收到协作提醒 */
+      if (me) {
+        (r.comments || []).forEach(function (c) {
+          if (c.atWho === me && c.by !== me) {
+            out.push({ id: r.id, reason: r.reason || '单据', at: c.at, kind: 'mention', text: c.by + ' 在评论中 @ 了你：' + (c.text || ''), by: c.by });
+          }
+        });
+      }
+    });
+    out.sort(function (a, b) { return b.at - a.at; });
+    return out;
+  }
+  function noticeUnreadCount() {
+    var wm = noticeWatermark();
+    return noticeEvents().filter(function (n) { return Number(n.at) > wm; }).length;
+  }
+  var NOTICE_KIND = { reject: '退回', stage: '进展', resubmit: '重提', supplement: '补充', mention: '提及' };
+  function openNoticeCenter() {
+    var list = noticeEvents().slice(0, 80), wm = noticeWatermark();
+    var body = list.length ? '<div class="notice-list">' + list.map(function (n) {
+      var unread = Number(n.at) > wm;
+      return '<div class="notice-item ' + (unread ? 'unread' : '') + '" data-act="noticeJump" data-id="' + esc(n.id) + '">' +
+        '<div class="nt-t">' + esc(n.text) + '<span class="nt-tag">' + esc(NOTICE_KIND[n.kind] || '消息') + '</span></div>' +
+        '<div class="nt-m">' + esc(n.reason) + ' · ' + esc(fmtTime(n.at)) + (n.by ? ' · ' + esc(n.by) : '') + '</div></div>';
+    }).join('') + '</div>' : '<div class="empty">暂无消息。单据被退回、流程推进或材料补充后，会在这里出现。</div>';
+    $('modalTitle').textContent = '站内消息（' + noticeUnreadCount() + ' 条未读）';
+    $('modalBody').innerHTML = body;
+    $('modalFoot').innerHTML = '<button class="btn ghost sm" data-act="modalClose">关闭</button>' +
+      '<button class="btn primary sm" data-act="noticeRead">全部标为已读</button>';
+    openModal();
+  }
+  function noticeJump(id) { closeModal(); switchTab(isAuditor() ? 'audit' : 'track'); openDrawer(id, isAuditor() ? 'audit' : 'track'); }
+
+  /* ---------- 待办聚合入口 ----------
+   * 待我审核（审核员/最高管理）+ 我的退回待改 + 我的已撤回待重提。
+   * 数量从单据状态实时派生，不落盘。 */
+  function todoItems() {
+    var me = state.user ? state.user.username : '', out = [];
+    if (isAuditor()) {
+      var audit = sortedRecords().filter(function (r) { return !isWithdrawn(r) && !r.rejected && Number(r.stage) < 4; });
+      if (audit.length) out.push({ label: '待我审核', kind: 'audit', list: audit });
+    }
+    if (me) {
+      var mine = sortedRecords().filter(function (r) { return (r.userId || r.name || '') === me; });
+      var rej = mine.filter(function (r) { return r.rejected && !isWithdrawn(r); });
+      if (rej.length) out.push({ label: '退回待改', kind: 'reject', list: rej });
+      var wd = mine.filter(function (r) { return isWithdrawn(r); });
+      if (wd.length) out.push({ label: '已撤回待重提', kind: 'withdraw', list: wd });
+    }
+    return out;
+  }
+  function todoTotal() { return todoItems().reduce(function (n, g) { return n + g.list.length; }, 0); }
+  function openTodoCenter() {
+    var groups = todoItems();
+    var body = groups.length ? groups.map(function (g) {
+      return '<div class="nt-t" style="margin:6px 0">' + esc(g.label) + ' · ' + g.list.length + ' 条</div>' +
+        '<div class="notice-list">' + g.list.slice(0, 40).map(function (r) {
+          return '<div class="notice-item" data-act="noticeJump" data-id="' + esc(r.id) + '">' +
+            '<div class="nt-t">' + esc(r.reason) + '</div>' +
+            '<div class="nt-m">' + esc(r.id) + ' · ' + esc(fmtMoney(r.total)) + ' · ' + esc(stageLabel(r)) + '</div></div>';
+        }).join('') + '</div>';
+    }).join('') : '<div class="empty">当前没有待办事项。</div>';
+    $('modalTitle').textContent = '待我处理（' + todoTotal() + ' 条）';
+    $('modalBody').innerHTML = body;
+    $('modalFoot').innerHTML = '<button class="btn ghost sm" data-act="modalClose">关闭</button>';
+    openModal();
+  }
+  /* ---------- 全局跨模块搜索：报销单据 / 行事历项目 / 配套材料 / 公告 ----------
+   * 只读检索，结果带模块标签；点击跳转到对应模块并打开详情。数据量小，前端即时匹配。 */
+  var GLOBAL_SEARCH_KIND = { rec: '报销单', cal: '行事历', mat: '配套材料', ann: '公告' };
+  function globalSearch(q) {
+    q = String(q || '').trim().toLowerCase();
+    if (!q) return [];
+    var out = [];
+    /* 报销单据 */
+    state.records.forEach(function (r) {
+      var hay = [r.id, r.reason, r.name, r.dept, r.type, r.payMethod, r.note].filter(Boolean).join(' ').toLowerCase();
+      if (hay.indexOf(q) >= 0) out.push({ kind: 'rec', id: r.id, title: r.reason || '报销单', sub: r.id + ' · ' + esc(r.name || '') + ' · ' + fmtMoney(r.total), at: r.createdAt });
+    });
+    /* 行事历项目与配套材料（只读快照） */
+    var snap = null;
+    try { snap = window.CyCalendar && window.CyCalendar.snapshot ? window.CyCalendar.snapshot() : null; } catch (e) { snap = null; }
+    if (snap) {
+      (snap.items || []).forEach(function (x) {
+        var hay = [x.id, x.title, x.reason, x.name, x.dept, x.status].filter(Boolean).join(' ').toLowerCase();
+        if (hay.indexOf(q) >= 0) out.push({ kind: 'cal', id: x.id, title: x.title || x.reason || '行事历项目', sub: (x.dept || '') + ' · ' + stageTextCal(x.status), at: x.createdAt });
+      });
+      (snap.materials || []).forEach(function (x) {
+        var hay = [x.id, x.name, x.filename, x.dept, x.category, x.title].filter(Boolean).join(' ').toLowerCase();
+        if (hay.indexOf(q) >= 0) out.push({ kind: 'mat', id: x.id, title: x.name || x.filename || '配套材料', sub: (x.dept || '') + ' · ' + (x.category || ''), at: x.createdAt });
+      });
+    }
+    /* 公告 */
+    (state.announcements || []).forEach(function (a) {
+      var hay = [a.title, a.content].filter(Boolean).join(' ').toLowerCase();
+      if (hay.indexOf(q) >= 0) out.push({ kind: 'ann', id: a._id, title: a.title || '公告', sub: fmtTime(a.updatedAt || a.createdAt), at: a.updatedAt || a.createdAt });
+    });
+    out.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+    return out.slice(0, 100);
+  }
+  function stageTextCal(s) { return s === 'approved' ? '已通过' : s === 'rejected' ? '已驳回' : s === 'pending' ? '待受理' : (s || ''); }
+  function openSearchCenter() {
+    $('modalTitle').textContent = '全站搜索';
+    $('modalBody').innerHTML =
+      '<div class="frow"><input class="fin" id="gSearchInput" placeholder="输入事由 / 姓名 / 部门 / 编号 / 文件名 / 公告标题" autocomplete="off" value="' + esc(window.__gSearchQ || '') + '"></div>' +
+      '<div id="gSearchResult" class="notice-list" style="margin-top:10px"></div>';
+    $('modalFoot').innerHTML = '<button class="btn ghost sm" data-act="modalClose">关闭</button>';
+    openModal();
+    var input = $('gSearchInput');
+    if (input) { input.focus(); input.addEventListener('input', renderSearchResults); }
+    renderSearchResults();
+  }
+  function renderSearchResults() {
+    var box = $('gSearchResult'); if (!box) return;
+    var input = $('gSearchInput'), q = input ? input.value : '';
+    window.__gSearchQ = q;
+    var list = globalSearch(q);
+    if (!q.trim()) { box.innerHTML = '<div class="empty">输入关键词，跨报销单 / 行事历 / 配套材料 / 公告检索。</div>'; return; }
+    if (!list.length) { box.innerHTML = '<div class="empty">没有匹配结果。</div>'; return; }
+    box.innerHTML = list.map(function (x) {
+      return '<div class="notice-item" data-act="searchJump" data-kind="' + x.kind + '" data-id="' + esc(x.id) + '">' +
+        '<div class="nt-t">' + esc(x.title) + '<span class="nt-tag">' + esc(GLOBAL_SEARCH_KIND[x.kind] || x.kind) + '</span></div>' +
+        '<div class="nt-m">' + esc(x.sub) + '</div></div>';
+    }).join('');
+  }
+  function searchJump(kind, id) {
+    closeModal();
+    if (kind === 'rec') { switchTab(isAuditor() ? 'audit' : 'track'); openDrawer(id, isAuditor() ? 'audit' : 'track'); }
+    else if (kind === 'cal') {
+      switchTab('calaudit');
+      var q = $('calAuditQ'); if (q) { q.value = id; q.dispatchEvent(new Event('input', { bubbles: true })); }
+    }
+    else if (kind === 'mat') {
+      switchTab('calaudit');
+      setTimeout(function () {
+        var q = $('matAuditQ') || $('calAuditQ');
+        if (q) { q.value = id; q.dispatchEvent(new Event('input', { bubbles: true })); }
+      }, 50);
+    }
+    else if (kind === 'ann') { switchTab('announce'); }
+  }
+  /* 工作台仅最高管理可见：入口与页面同步收起；若非管理员仍停留在该页则转回「我的进度」 */
+  function applyWorkVisibility() {
+    var ok = isAdmin();
+    var btn = document.querySelector('.tab[data-tab="work"]');
+    var page = $('page-work');
+    if (btn) btn.hidden = !ok;
+    if (page && !ok) page.hidden = true;
+    if (!ok && currentTab === 'work') switchTab('track');
+  }
   function renderWork() {
     var rows = workFiltered();
     $('workStats').innerHTML = workStatsHtml(state.records);
@@ -711,10 +1019,21 @@
     $('historyLock').hidden = ok;
     $('historyBody').hidden = !ok;
     if (!ok) return;
-    var all = state.records.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
+    var all = sortedRecords();
+    var ys = $('hYear');
+    if (ys) {
+      var years = {}, cur = 'all';
+      if (ys.value) cur = ys.value;
+      all.forEach(function (r) { years[academicYear(r.createdAt)] = 1; });
+      var ykeys = Object.keys(years).sort().reverse();
+      ys.innerHTML = '<option value="all">全部学年</option>' + ykeys.map(function (y) {
+        return '<option value="' + y + '">' + y + ' 学年' + (Number(y) === currentAcademicYear() ? '（当前）' : '（归档）') + '</option>';
+      }).join('');
+      ys.value = ykeys.indexOf(cur) >= 0 || cur === 'all' ? cur : 'all';
+    }
     var rows = histFiltered();
     $('histStats').innerHTML = histStatsHtml(all);
-    $('histTbody').innerHTML = rows.map(function (r) { return rowHtml(r, { checkbox: false, showTime: true }); }).join('');
+    $('histTbody').innerHTML = rows.map(function (r) { return rowHtml(r, { checkbox: false, showTime: true, copy: true }); }).join('');
     $('histEmpty').hidden = rows.length > 0;
   }
   function renderAudit() {
@@ -725,29 +1044,61 @@
     $('aRoleTag').textContent = isAdmin() ? '最高管理' : '审核员';
     $('aStats').innerHTML = auditStatsHtml(state.records);
     var rows = auditFiltered();
-    $('auditTbody').innerHTML = rows.map(function (r) { return rowHtml(r, { checkbox: false, showTime: false }); }).join('');
+    $('auditTbody').innerHTML = rows.map(function (r) { return rowHtml(r, { checkbox: true, selSet: auditSelected, showTime: false, showStale: true }); }).join('');
     $('auditEmpty').hidden = rows.length > 0;
+    var sc = $('aSelCount'); if (sc) sc.textContent = '已选 ' + auditSelected.size + ' 条';
+    var sa = $('aSelectAll'); if (sa) sa.checked = rows.length > 0 && rows.every(function (r) { return auditSelected.has(r.id); });
   }
   function renderAnnounce() {
     var lr = state.lastRead || 0, admin = isAdmin();
+    var me = state.user ? state.user.username : '';
     var list = state.announcements.slice().sort(function (a, b) {
       if (!!b.pinned !== !!a.pinned) return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
       return (b.createdAt || 0) - (a.createdAt || 0);
     });
     $('announceList').innerHTML = list.map(function (a) {
       var unread = (a.updatedAt || a.createdAt || 0) > lr;
+      var readBy = a.readBy || [];
+      var mineRead = me && readBy.indexOf(me) >= 0;
       return '<div class="ann-item ' + (unread ? 'unread' : '') + '">' +
         '<div class="ann-hd"><div class="ann-title">' + (a.pinned ? '<span class="pin">📌 置顶</span>' : '') +
         esc(a.title) + (unread ? '<span class="new">未读</span>' : '') + '</div>' +
         '<div class="ann-meta">' + esc(fmtTime(a.updatedAt || a.createdAt)) + '</div></div>' +
         (a.content ? '<div class="ann-body">' + esc(a.content) + '</div>' : '') +
-        (admin ? '<div class="ann-ops"><button class="btn ghost sm" data-act="annEdit" data-id="' + esc(a._id) + '">编辑</button>' +
-          '<button class="btn danger sm" data-act="annDel" data-id="' + esc(a._id) + '">删除</button></div>' : '') +
-        '</div>';
+        (a.images && a.images.length ? annImagesHtml(a.images, true) : '') +
+        '<div class="ann-ops">' +
+          (me ? '<button class="btn ghost sm" data-act="annMarkRead" data-id="' + esc(a._id) + '">' + (mineRead ? '✓ 已读' : '标记已读') + '</button>' : '') +
+          (admin ? '<span class="hint" style="align-self:center">' + readBy.length + ' 人已读' + (readBy.length ? '：' + esc(readBy.slice(0, 8).join('、')) : '') + '</span>' +
+            '<button class="btn ghost sm" data-act="annEdit" data-id="' + esc(a._id) + '">编辑</button>' +
+            '<button class="btn danger sm" data-act="annDel" data-id="' + esc(a._id) + '">删除</button>' : '') +
+        '</div></div>';
     }).join('');
     $('annEmpty').hidden = list.length > 0;
+    list.forEach(function (a) { if (a.images && a.images.length) loadAnnThumbs(a.images); });
     var btn = document.querySelector('[data-act="annAdd"]');
     if (btn) btn.textContent = admin ? '发布公告' : '发布公告（需最高管理）';
+  }
+  function annMarkRead(id) {
+    if (!state.user) { toast('请先登记身份'); return; }
+    var a = state.announcements.find(function (x) { return x._id === id; });
+    if (!a) return;
+    a.readBy = a.readBy || [];
+    if (a.readBy.indexOf(state.user.username) < 0) a.readBy.push(state.user.username);
+    state.lastRead = Date.now();
+    saveState(); renderAll(); toast('已标记为已读');
+  }
+  function annPreview(key, name) {
+    var box = document.createElement('div');
+    box.className = 'art-lightbox';
+    box.innerHTML = '<div class="art-lb-inner"><img src="" alt="' + esc(name || '附件') + '">' +
+      '<div class="art-lb-bar"><span>' + esc(name || '公告图片') + '</span><button class="btn ghost sm" data-act="annPvClose">关闭</button></div></div>';
+    box.addEventListener('click', function (e) { if (e.target === box || e.target.closest('[data-act="annPvClose"]')) { if (box.parentNode) box.parentNode.removeChild(box); } });
+    document.body.appendChild(box);
+    getFile(key).then(function (buf) {
+      if (!buf) { toast('图片本体不可用'); return; }
+      var img = box.querySelector('img');
+      img.src = URL.createObjectURL(new Blob([buf], { type: 'image/png' }));
+    }).catch(function () { toast('图片读取失败'); });
   }
   function renderData() {
     var files = 0, size = 0;
@@ -759,8 +1110,11 @@
     var storeLine = online.enabled
       ? '在线共享：单据、公告与材料原始文件存于本站服务端，多端自动同步；身份 / 角色 / 密钥 / 未读状态仍只存本机。'
       : '存储：localStorage（元数据）+ IndexedDB（文件本体）· 数据不会自动上传任何服务器。';
+    var capLine = storageCapacityLine();
+    var syncLine = '<span class="sync-chip ' + (online.enabled ? 'ok' : 'local') + '" id="syncChipInline">' +
+      (online.enabled ? '● 多端同步已启用' : '○ 本机模式') + '</span>';
     $('storeInfo').innerHTML = '单据 ' + state.records.length + ' 条 · 公告 ' + state.announcements.length +
-      ' 条 · 材料 ' + files + ' 份（约 ' + (size / 1024 / 1024).toFixed(2) + ' MB）<br>' + storeLine;
+      ' 条 · 材料 ' + files + ' 份（约 ' + (size / 1024 / 1024).toFixed(2) + ' MB）<br>' + syncLine + ' ' + capLine + '<br>' + storeLine;
     renderAdminRecords();
   }
 
@@ -771,8 +1125,11 @@
     if (keyRole(key) !== 'admin') { toast('密钥错误，仅最高管理可删除项目'); return; }
     state.role = 'admin'; $('dataAdminKey').value = '';
     saveState(); renderAll(); toast('已解锁最高管理：可删除项目');
+    grantFullAdmin(key);  /* 同一把最高管理密钥，换票后全部功能可用 */
   }
-  function dataRoleLogout() { state.role = null; saveState(); renderAll(); toast('已退出最高管理'); }
+  function dataRoleLogout() {
+    state.role = null; saveState(); dropFullAdmin(true); renderAll(); toast('已退出最高管理');
+  }
   function renderAdminRecords() {
     var box = $('adminRecList'), st = $('dataAdminStatus'), ops = $('adminRecOps'), row = $('adminUnlockRow');
     if (!box) return;
@@ -787,9 +1144,7 @@
     st.textContent = '当前角色：最高管理 · 共 ' + state.records.length + ' 个项目，可单条或批量删除（不可恢复，会同步删除其它设备上的这些项目）。';
     ops.hidden = !state.records.length || !adminSelected.size;
     if (!state.records.length) { box.innerHTML = '<div class="empty" style="padding:18px">暂无项目</div>'; return; }
-    box.innerHTML = state.records.slice().sort(function (a, b) {
-      return (b.createdAt || 0) - (a.createdAt || 0);
-    }).map(function (r) {
+    box.innerHTML = sortedRecords().map(function (r) {
       return '<div class="admin-rec"><label class="ar-chk"><input type="checkbox" class="adchck" data-id="' +
         esc(r.id) + '"' + (adminSelected.has(r.id) ? ' checked' : '') + '> 选择</label>' +
         '<div class="ar-main">' + esc(r.reason || '（未填写事由）') +
@@ -1113,13 +1468,173 @@
   }
   function renderRoom() { renderRoomView(); if (!room.no) roomList(); }
 
+  /* ---------- 数据看板：只读统计，按数据域分块；不跨模块检索 ---------- */
+  function ovBars(map, cls) {
+    var keys = Object.keys(map).filter(function (k) { return Number(map[k]) > 0; });
+    if (!keys.length) return '<div class="ov-none">暂无数据</div>';
+    keys.sort(function (a, b) { return map[b] - map[a] || a.localeCompare(b); });
+    var top = keys.slice(0, 8), mx = Math.max.apply(null, top.map(function (k) { return Number(map[k]) || 0; })) || 1;
+    return top.map(function (k) {
+      var pct = Math.max(2, Math.round((Number(map[k]) || 0) * 100 / mx));
+      return '<div class="ov-bar ' + (cls || '') + '"><span class="ov-name" title="' + esc(k) + '">' + esc(k) + '</span>' +
+        '<span class="ov-track"><span class="ov-fill" style="width:' + pct + '%"></span></span>' +
+        '<span class="ov-num">' + (Number(map[k]) || 0) + '</span></div>';
+    }).join('');
+  }
+  /* 金额分布条：复用 ovBars 的样式，但数值列显示 ¥ 与千分位 */
+  function ovMoneyBars(map) {
+    var keys = Object.keys(map).filter(function (k) { return Number(map[k]) > 0; });
+    if (!keys.length) return '<div class="ov-none">暂无数据</div>';
+    keys.sort(function (a, b) { return map[b] - map[a] || a.localeCompare(b); });
+    var top = keys.slice(0, 8), mx = Math.max.apply(null, top.map(function (k) { return Number(map[k]) || 0; })) || 1;
+    return top.map(function (k) {
+      var v = Number(map[k]) || 0, pct = Math.max(2, Math.round(v * 100 / mx));
+      return '<div class="ov-bar money"><span class="ov-name" title="' + esc(k) + '">' + esc(k) + '</span>' +
+        '<span class="ov-track"><span class="ov-fill" style="width:' + pct + '%"></span></span>' +
+        '<span class="ov-num">¥' + v.toLocaleString('zh-CN', { maximumFractionDigits: 0 }) + '</span></div>';
+    }).join('');
+  }
+  /* 近 N 个月的键（YYYY-MM），从当前月往前推 */
+  function recentMonthKeys(n) {
+    var out = [], d = new Date();
+    d.setDate(1);
+    for (var i = n - 1; i >= 0; i--) {
+      var x = new Date(d.getFullYear(), d.getMonth() - i, 1);
+      out.push(x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'));
+    }
+    return out;
+  }
+  function monthOf(ts) {
+    var d = new Date(Number(ts) || 0);
+    if (!Number(ts)) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  function renderOverview() {
+    if (!$('ovReimburseStats')) return;
+    var act = state.records.filter(function (r) { return !isWithdrawn(r); });
+    var money = act.reduce(function (n, r) { return n + (Number(r.total) || 0); }, 0);
+    $('ovReimburseBadge').textContent = act.length + ' 条有效单据';
+    $('ovReimburseStats').innerHTML =
+      statHtml('有效单据', String(act.length)) +
+      statHtml('报销总额', fmtMoney(money), 'c') +
+      statHtml('流转中', String(act.filter(function (r) { return !r.rejected && r.stage < 4; }).length)) +
+      statHtml('已完成 / 退回', act.filter(function (r) { return !r.rejected && r.stage >= 4; }).length + ' / ' + act.filter(function (r) { return !!r.rejected; }).length);
+    var rd = {}, rt = {}, rdm = {}, rtm = {}, trend = {}, pay = {}, deptTotal = {}, deptRej = {};
+    recentMonthKeys(6).forEach(function (k) { trend[k] = 0; });
+    act.forEach(function (r) {
+      var amt = Number(r.total) || 0;
+      var d = String(r.dept || '').trim() || '未填写';
+      rd[d] = (rd[d] || 0) + 1; rdm[d] = (rdm[d] || 0) + amt;
+      deptTotal[d] = (deptTotal[d] || 0) + 1;
+      if (r.rejected) deptRej[d] = (deptRej[d] || 0) + 1;
+      var t = r.type || '未填写';
+      rt[t] = (rt[t] || 0) + 1; rtm[t] = (rtm[t] || 0) + amt;
+      var p = String(r.payMethod || '').trim() || '未填写';
+      pay[p] = (pay[p] || 0) + 1;
+      var mk = monthOf(r.createdAt);
+      if (mk in trend) trend[mk] += amt;
+    });
+    $('ovReimburseDept').innerHTML = ovBars(rd, '');
+    $('ovReimburseType').innerHTML = ovBars(rt, 'b2');
+    /* 按支付方式分布 */
+    if ($('ovPayMethod')) $('ovPayMethod').innerHTML = ovBars(pay, 'b2');
+    /* 按部门退回率：退回数 / 该部门总单数，条宽按百分比，≥30% 标红 */
+    if ($('ovRejectRate')) {
+      var depts = Object.keys(deptTotal).sort(function (a, b) { return deptTotal[b] - deptTotal[a]; }).slice(0, 8);
+      $('ovRejectRate').innerHTML = depts.length ? depts.map(function (d) {
+        var rate = Math.round((deptRej[d] || 0) * 100 / deptTotal[d]);
+        return '<div class="ov-bar"><span class="ov-name" title="' + esc(d) + '">' + esc(d) + '</span>' +
+          '<span class="ov-track"><span class="ov-fill' + (rate >= 30 ? ' over' : '') + '" style="width:' + Math.max(2, rate) + '%"></span></span>' +
+          '<span class="ov-num"' + (rate >= 30 ? ' style="color:var(--red)"' : '') + '>' + rate + '% (' + (deptRej[d] || 0) + '/' + deptTotal[d] + ')</span></div>';
+      }).join('') : '<div class="ov-none">暂无数据</div>';
+    }
+    if ($('ovReimburseDeptMoney')) $('ovReimburseDeptMoney').innerHTML = ovMoneyBars(rdm);
+    if ($('ovReimburseTypeMoney')) $('ovReimburseTypeMoney').innerHTML = ovMoneyBars(rtm);
+    if ($('ovReimburseTrend')) $('ovReimburseTrend').innerHTML = ovMoneyBars(trend);
+    /* 流程时效：已完成单据从提交到最终阶段耗时、平均流转天数、退回率 */
+    if ($('ovReimburseSpeed')) {
+      var done = act.filter(function (r) { return !r.rejected && r.stage >= 4; });
+      var durations = done.map(function (r) {
+        var end = (r.stageLog && r.stageLog[4]) || r.updatedAt || 0;
+        return end && r.createdAt && end >= r.createdAt ? (end - r.createdAt) / 86400000 : 0;
+      }).filter(function (x) { return x > 0; });
+      var avg = durations.length ? durations.reduce(function (a, b) { return a + b; }, 0) / durations.length : 0;
+      var rejRate = act.length ? Math.round(act.filter(function (r) { return !!r.rejected; }).length * 100 / act.length) : 0;
+      var overdue = act.filter(function (r) { return staleDays(r) >= OVERDUE_DAYS; });
+      $('ovReimburseSpeed').innerHTML =
+        '<div class="kv"><span>已完成单据平均处理时长</span><b>' + (avg ? avg.toFixed(1) + ' 天' : '暂无') + '</b></div>' +
+        '<div class="kv"><span>已退回占比</span><b>' + rejRate + '%</b></div>' +
+        '<div class="kv"><span>参与统计的已完成单据</span><b>' + durations.length + ' 条</b></div>' +
+        '<div class="kv"><span>超期未处理（≥' + OVERDUE_DAYS + ' 天）</span><b style="color:' + (overdue.length ? 'var(--red)' : 'inherit') + '">' + overdue.length + ' 条</b></div>';
+    }
+
+    var snap = null;
+    try { snap = window.CyCalendar && window.CyCalendar.snapshot ? window.CyCalendar.snapshot() : null; } catch (e) { snap = null; }
+    var ci = snap ? snap.items : [], mi = snap ? snap.materials : [];
+
+    var cp = ci.filter(function (x) { return x.status === 'pending'; }).length;
+    var ca = ci.filter(function (x) { return x.status === 'approved'; }).length;
+    var cr = ci.filter(function (x) { return x.status === 'rejected'; }).length;
+    $('ovCalendarBadge').textContent = ci.length + ' 个项目';
+    $('ovCalendarStats').innerHTML =
+      statHtml('项目总数', String(ci.length), 'c') +
+      statHtml('待受理', String(cp)) +
+      statHtml('已通过', String(ca)) +
+      statHtml('已驳回', String(cr));
+    var cd = {}, ctrend = {};
+    recentMonthKeys(6).forEach(function (k) { ctrend[k] = 0; });
+    ci.forEach(function (x) {
+      var d = String(x.dept || '').trim() || '未填写'; cd[d] = (cd[d] || 0) + 1;
+      var mk = monthOf(x.createdAt); if (mk in ctrend) ctrend[mk]++;
+    });
+    $('ovCalendarDept').innerHTML = ovBars(cd, 'b2');
+    if ($('ovCalendarTrend')) $('ovCalendarTrend').innerHTML = ovBars(ctrend, 'b2');
+
+    var cc = {}, md = {}, people = {}, bytes = 0;
+    mi.forEach(function (x) {
+      var c = String(x.category || '').trim() || 'other';
+      cc[c] = (cc[c] || 0) + 1;
+      var d = String(x.dept || '').trim() || '未填写';
+      md[d] = (md[d] || 0) + 1;
+      people[x.from || '未登记'] = 1;
+      bytes += Number(x.size) || 0;
+    });
+    $('ovMatBadge').textContent = mi.length + ' 份材料';
+    $('ovMatStats').innerHTML =
+      statHtml('材料份数', String(mi.length), 'c') +
+      statHtml('提交部门', String(Object.keys(md).length)) +
+      statHtml('提交人数', String(Object.keys(people).length)) +
+      statHtml('总体积', (bytes / 1048576).toFixed(1) + ' MB');
+    $('ovMatCat').innerHTML = ovBars(cc, 'b3');
+    $('ovMatDept').innerHTML = ovBars(md, 'b3');
+  }
+  window.CyAppOverviewRefresh = renderOverview;
+
+  /* 渲染分层：全局元素（头部、未读角标、权限入口）每次都刷新；
+   * 页面内容只重绘「当前可见页」，切页时由 switchTab 保证目标页已刷新。
+   * 这样同步轮询 / 批量操作触发的 renderAll 不再一次重建 13 个页面的 DOM。 */
+  function renderGlobal() {
+    renderHeader(); renderBadges();
+    applyWorkVisibility(); applyBgmVisibility();
+  }
+  function renderActivePage() {
+    if (currentTab === 'work') renderWork();
+    else if (currentTab === 'submit') renderSubmit();
+    else if (currentTab === 'track') renderTrack();
+    else if (currentTab === 'overview') renderOverview();
+    else if (currentTab === 'history') renderHistory();
+    else if (currentTab === 'audit') renderAudit();
+    else if (currentTab === 'announce') renderAnnounce();
+    else if (currentTab === 'room') renderRoomView();
+    else if (currentTab === 'service') renderService();
+    else if (currentTab === 'data') renderData();
+  }
   function renderAll() {
-    renderHeader(); renderWork(); renderSubmit(); renderTrack();
-    renderHistory(); renderAudit(); renderAnnounce(); renderData(); renderBadges();
-    renderRoomView(); renderService();
+    renderGlobal(); renderActivePage();
   }
 
   function switchTab(tab) {
+    if (tab === 'work' && !isAdmin()) { tab = 'track'; toast('工作台仅最高管理可见'); }
     if (currentTab === 'announce' && tab !== 'announce') {
       state.lastRead = Date.now(); saveState();
     }
@@ -1136,7 +1651,96 @@
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
   }
 
+  /* ---------- 统一操作时间线 ----------
+   * 把分散在 stageLog / rejectLog / withdrawLog / reSubmitLog / supplementLog / deleteLog
+   * 中的记录聚合为一条按时间倒序的可读流水；纯展示层，不写回任何字段。 */
+  function auditEventsOf(r) {
+    var ev = [];
+    function push(at, kind, text, by) {
+      if (!at || !Number(at)) return;
+      ev.push({ at: Number(at), kind: kind, text: String(text || ''), by: String(by || '') });
+    }
+    push(r.createdAt, 'submit', '提交单据', r.name || r.userId || '提交人');
+    var lg = r.stageLog || {};
+    Object.keys(lg).forEach(function (k) {
+      var n = Number(k);
+      if (n > 0) push(lg[k], 'stage', '流程推进至「' + ((STAGES[n] || {}).name || ('阶段' + n)) + '」', '审核员');
+    });
+    var rj = Array.isArray(r.rejectLog) ? r.rejectLog : [];
+    rj.forEach(function (x) { if (x) push(x.at, 'reject', '退回：' + (x.reason || '未填写原因'), x.by || '审核员'); });
+    if (r.rejected && r.rejectAt && !rj.some(function (x) {
+      return x && Math.abs(Number(x.at) - Number(r.rejectAt)) < 1000;
+    })) {
+      push(r.rejectAt, 'reject', '退回：' + (r.rejectReason || '未填写原因'), r.rejectBy || '审核员');
+    }
+    (Array.isArray(r.withdrawLog) ? r.withdrawLog : []).forEach(function (x) {
+      if (x) push(x.at, 'withdraw', '撤回单据（退出审核，可修改后重新提交）', x.by || '');
+    });
+    (Array.isArray(r.reSubmitLog) ? r.reSubmitLog : []).forEach(function (x) {
+      if (x) push(x.at, 'resubmit', '重新提交（回到「已提交」阶段）', x.by || '');
+    });
+    (Array.isArray(r.supplementLog) ? r.supplementLog : []).forEach(function (x) {
+      if (x) push(x.at, 'supplement', '补充材料 ' + (x.count || 0) + ' 份（' + roundLabel(x.round) + '）', x.by || '');
+    });
+    (Array.isArray(r.deleteLog) ? r.deleteLog : []).forEach(function (x) {
+      if (x) push(x.at, 'delete', '删除材料：' + (x.name || (MATNAME[x.key] || x.key || '材料')), x.by || '');
+    });
+    ev.sort(function (a, b) { return b.at - a.at; });
+    return ev;
+  }
+  function auditTimelineHtml(r) {
+    var ev = auditEventsOf(r);
+    if (!ev.length) return '<div class="t-sub">暂无操作记录</div>';
+    return '<ul class="tl tl-audit">' + ev.map(function (x) {
+      return '<li class="ev-' + esc(x.kind) + '"><span class="dot"></span><div>' +
+        '<div class="ev-tx">' + esc(x.text) + '</div>' +
+        (x.by ? '<div class="ev-by">操作人：' + esc(x.by) + '</div>' : '') +
+        '</div><div class="tm">' + esc(fmtTime(x.at)) + '</div></li>';
+    }).join('') + '</ul>';
+  }
+
   /* ---------- 详情抽屉 ---------- */
+  /* ---------- 单据协作评论：评论存于单据 comments 字段，随记录合并持久化 ---------- */
+  function knownPeople() {
+    var set = {};
+    if (state.user && state.user.username) set[state.user.username] = 1;
+    state.records.forEach(function (r) { if (r.name) set[r.name] = 1; if (r.userId) set[r.userId] = 1; });
+    return Object.keys(set).sort();
+  }
+  function commentsHtml(r) {
+    var list = (r.comments || []).slice().sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+    if (!list.length) return '<div class="ov-none">暂无评论。可在此与协作者沟通，用 @ 提及他人。</div>';
+    return list.map(function (c) {
+      return '<div class="cmt-item"><div class="cmt-h"><b>' + esc(c.by || '匿名') + '</b>' +
+        '<span class="cmt-t">' + esc(fmtTime(c.at)) + '</span></div>' +
+        '<div class="cmt-b">' + esc(c.text || '') + '</div></div>';
+    }).join('');
+  }
+  function renderComments(r) {
+    r = r || state.records.find(function (x) { return x.id === currentId; });
+    var box = $('cmtList'); if (!box || !r) return;
+    box.innerHTML = commentsHtml(r);
+    var sel = $('cmtAt');
+    if (sel && sel.options.length <= 1) {
+      knownPeople().forEach(function (p) {
+        var o = document.createElement('option'); o.value = p; o.textContent = p; sel.appendChild(o);
+      });
+    }
+  }
+  function addComment() {
+    var r = state.records.find(function (x) { return x.id === currentId; });
+    if (!r) { toast('请先打开一条单据'); return; }
+    if (!state.user) { toast('请先登记身份'); return; }
+    var input = $('cmtText'), text = input ? input.value.trim() : '';
+    var at = $('cmtAt'), who = at ? at.value : '';
+    if (!text) { toast('请填写评论内容'); return; }
+    r.comments = r.comments || [];
+    r.comments.push({ by: state.user.username, at: Date.now(), text: text, atWho: who || '' });
+    r.updatedAt = Date.now();
+    saveState(); renderComments(r);
+    if (input) input.value = '';
+    toast('评论已添加' + (who ? '，已 @ ' + who : ''));
+  }
   function openDrawer(id, mode) {
     var r = state.records.find(function (x) { return x.id === id; });
     if (!r) return;
@@ -1150,56 +1754,139 @@
     ];
     var html = '<div class="sec"><h3>基本信息</h3><div class="kv">' + kv.map(function (x) {
       return '<div class="k">' + esc(x[0]) + '</div><div class="v">' + esc(x[1]) + '</div>';
-    }).join('') + '</div></div>';
+    }).join('') + '</div>' + staleTag(r) +
+      (isArchived(r) ? '<div class="archived-badge">📦 ' + academicYear(r.createdAt) + ' 学年归档 · 只读，不可再编辑</div>' : '') + '</div>';
     if (r.rejected) {
       html += '<div class="sec"><h3>退回原因</h3><div class="rej">' + esc(r.rejectReason || '未填写') +
         '</div><div class="t-sub" style="margin-top:6px">' + esc(fmtTime(r.rejectAt)) + ' · ' + esc(r.rejectBy || '审核员') + '</div></div>';
     }
-    if (r.rejectLog && r.rejectLog.length) {
-      html += '<div class="sec"><h3>历史退回记录</h3>' + r.rejectLog.map(function (x) {
-        return '<div class="rej" style="margin-bottom:6px">' + esc(x.reason) + '<div class="t-sub">' + esc(fmtTime(x.at)) + ' · ' + esc(x.by || '') + '</div></div>';
-      }).join('') + '</div>';
-    }
-    html += '<div class="sec"><h3>流程时间线</h3><ul class="tl">' + STAGES.map(function (s) {
+    html += '<div class="sec"><h3>阶段进度</h3><ul class="tl">' + STAGES.map(function (s) {
       var on = !r.rejected && Number(r.stage) >= s.k, cur = !r.rejected && Number(r.stage) === s.k;
       var t = (r.stageLog && r.stageLog[s.k]) ? fmtTime(r.stageLog[s.k]) : '';
       return '<li class="' + (on ? 'on ' : '') + (cur ? 'cur' : '') + '"><span class="dot"></span><div>' +
         '<div class="tx">' + esc(s.name) + '</div><div class="tm">' + esc(t || '—') + '</div></div></li>';
     }).join('') + '</ul></div>';
-    html += '<div class="sec"><h3>材料清单（' + countMats(r) + ' 份 / 上限 ' + MAX_FILES + '）· 点击可直接查看</h3>';
+    html += '<div class="sec"><h3>材料清单（' + countMats(r) + ' 份 / 上限 ' + MAX_FILES + '）· 点击查看 · 登记用户可删除</h3>';
+    html += matListHtml(r);
+    html += '</div>';
+    html += '<div class="sec"><h3>统一操作记录（最新在前） ' +
+      '<button class="btn ghost sm" data-act="exportOneAuditCsv" style="margin-left:8px">导出此单据记录</button></h3>' + auditTimelineHtml(r) + '</div>';
+    html += '<div class="sec"><h3>协作评论</h3><div id="cmtList" class="cmt-list"></div>' +
+      (state.user
+        ? '<div class="cmt-compose"><textarea class="fin" id="cmtText" placeholder="写下评论，与协作者沟通…"></textarea>' +
+          '<div class="row" style="margin-top:6px"><select class="inp sel" id="cmtAt"><option value="">@ 提及（可选）</option></select>' +
+          '<button class="btn primary sm" data-act="cmtAdd">发表评论</button></div></div>'
+        : '<div class="hint">登记身份后可发表评论。</div>') + '</div>';
+    if (isWithdrawn(r)) {
+      html += '<div class="sec"><div class="rej">该单据已由提交端撤回，暂不进入审核流程；修改后可重新提交。</div></div>';
+    }
+    $('drawerBody').innerHTML = html;
+    loadThumbs(r);
+    renderComments(r);
+    var bar = $('drawerAuditBar');
+    var logged = !!(state.user || isAdmin() || isAuditor());
+    var archived = isArchived(r);
+    var readOnlyOps = '<div class="stage-btns">' +
+      '<button class="btn primary sm" data-act="exp1">一键导出</button>' +
+      '<button class="btn ghost sm" data-act="printRec">打印</button></div>';
+    if (archived) {
+      /* 学年归档后只读：仅导出与打印，所有编辑 / 流转 / 删除入口隐藏 */
+      bar.hidden = false;
+      bar.innerHTML = '<h4>归档只读（' + academicYear(r.createdAt) + ' 学年）</h4>' + readOnlyOps;
+    } else {
+      var submitOps = '<h4>提交端操作</h4><div class="stage-btns">' +
+        (isWithdrawn(r)
+          ? '<button class="btn primary sm" data-act="resubmit">重新提交</button>'
+          : '<button class="btn amber sm" data-act="withdraw">撤回单据</button>') +
+        '<button class="btn primary sm" data-act="exp1">一键导出</button>' +
+        '<button class="btn ghost sm" data-act="printRec">打印</button></div>';
+      if (m === 'audit' && isAuditor()) {
+        bar.hidden = false;
+        bar.innerHTML = '<h4>流程操作（点击阶段节点推进 / 回退）</h4><div class="stage-btns">' +
+          STAGES.map(function (s) {
+            return '<button class="btn ' + (Number(r.stage) === s.k && !r.rejected ? 'primary' : 'ghost') + ' sm" data-act="toggleStage" data-k="' + s.k + '">' + esc(s.name) + '</button>';
+          }).join('') + '</div><h4>审核处理</h4><div class="stage-btns">' +
+          '<button class="btn amber sm" data-act="rejectOpen">退回申请</button>' +
+          (isAdmin() ? '<button class="btn danger sm" data-act="deleteRec">删除单据</button>' : '') +
+          '<button class="btn primary sm" data-act="exp1">一键导出</button>' +
+          '<button class="btn ghost sm" data-act="printRec">打印</button></div>' +
+          (logged ? submitOps : '');
+      } else if (logged) {
+        bar.hidden = false;
+        bar.innerHTML = submitOps;
+      } else { bar.hidden = true; bar.innerHTML = ''; }
+    }
+    $('mask').hidden = false; $('drawer').hidden = false;
+  }
+  /* 报销单打印视图：填充专用打印容器后调用浏览器打印，屏幕样式与打印样式分离 */
+  function printRec() {
+    var r = state.records.find(function (x) { return x.id === currentId; });
+    if (!r) { toast('请先打开一条单据'); return; }
+    var kv = [
+      ['单据编号', r.id], ['报销事由', r.reason], ['报销类型', r.type], ['报销金额', fmtMoney(r.total)],
+      ['提交人', r.name], ['书院', r.academy || '—'], ['部门', r.dept || '—'], ['付款方式', r.payMethod || '—'],
+      ['当前阶段', stageLabel(r)], ['提交时间', fmtDate(r.createdAt)], ['备注', r.note || '—']
+    ];
+    var html = '<h2>报销单 · ' + esc(r.reason || '单据') + '</h2>' +
+      '<div class="ps-meta">宸阳书院 PRTS 报销系统 · 打印时间 ' + esc(new Date().toLocaleString('zh-CN')) + '</div>' +
+      '<table><tbody>' + kv.map(function (x) {
+        return '<tr><th>' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    var ev = auditEventsOf(r) || [];
+    if (ev.length) {
+      html += '<div class="ps-sec">操作记录</div>' + ev.map(function (x) {
+        return '<div class="ps-log">' + esc(fmtTime(x.at)) + ' · ' + esc(x.text) + (x.by ? ' · ' + esc(x.by) : '') + '</div>';
+      }).join('');
+    }
+    var mats = countMats(r);
+    html += '<div class="ps-foot">共 ' + mats + ' 份材料（材料本体请通过「一键导出」单独下载归档）· 本单据由 PRTS 报销系统生成</div>';
+    $('printSheet').innerHTML = html;
+    try { window.print(); } catch (e) { toast('无法调用打印，请检查浏览器设置'); }
+    toast('已打开打印预览');
+  }
+  /* 材料清单按「板块 → 补充批次」两级分组渲染；每份材料带删除入口。
+   * 批次由材料的 round 字段决定（旧数据无字段视为首次提交）。 */
+  function matListHtml(r) {
     var keys = Object.keys(r.materials || {});
-    if (!keys.length) html += '<div class="empty">暂无材料</div>';
+    if (!keys.length) return '<div class="empty">暂无材料</div>';
+    var out = '', total = 0;
     keys.forEach(function (k) {
       var list = r.materials[k] || [];
       if (!list.length) return;
-      html += '<div class="mat-sec"><div class="mat-sec-hd">' + esc(MATNAME[k] || k) +
-        '<span class="mat-sec-n">' + list.length + ' 份</span></div><div class="mat-grid">';
+      // 按批次聚合，保持板块内批次升序
+      var byRound = {};
       list.forEach(function (f, i) {
-        var sz = f.size ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : '—';
-        html += '<button type="button" class="mat-card" data-act="viewMat" data-k="' + esc(k) + '" data-i="' + i + '">' +
-          '<span class="mat-thumb" data-thumb="' + esc(k) + ':' + i + '"><span class="mat-loading">…</span></span>' +
-          '<span class="mat-name">' + esc(f.name || (MATNAME[k] || k)) + '</span>' +
-          '<span class="mat-meta">' + esc((f.ext || 'bin').toUpperCase() + ' · ' + sz) + '</span>' +
-          '</button>';
+        var rd = matRound(f);
+        (byRound[rd] || (byRound[rd] = [])).push({ f: f, i: i });
       });
-      html += '</div></div>';
+      out += '<div class="mat-sec"><div class="mat-sec-hd">' + esc(MATNAME[k] || k) +
+        '<span class="mat-sec-n">' + list.length + ' 份</span></div>';
+      Object.keys(byRound).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (rd) {
+        var items = byRound[rd];
+        out += '<div class="mat-round">' + esc(roundLabel(Number(rd))) + '<span class="mat-round-n">' + items.length + ' 份</span></div>';
+        out += '<div class="mat-grid">';
+        items.forEach(function (o) {
+          var f = o.f, i = o.i;
+          var sz = f.size ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : '—';
+          var meta = esc((f.ext || 'bin').toUpperCase() + ' · ' + sz);
+          if (f.addedAt) meta += ' · ' + esc(fmtDate(f.addedAt));
+          out += '<div class="mat-card-wrap">' +
+            '<button type="button" class="mat-card" data-act="viewMat" data-k="' + esc(k) + '" data-i="' + i + '">' +
+            '<span class="mat-thumb" data-thumb="' + esc(k) + ':' + i + '"><span class="mat-loading">…</span></span>' +
+            '<span class="mat-name">' + esc(f.name || (MATNAME[k] || k)) + '</span>' +
+            '<span class="mat-meta">' + meta + '</span>' +
+            '</button>' +
+            (isArchived(r) ? '' : '<button type="button" class="mat-del" data-act="delDrawerMat" data-k="' + esc(k) + '" data-i="' + i + '" title="删除该材料">×</button>') +
+            '</div>';
+          total++;
+        });
+        out += '</div>';
+      });
+      out += '</div>';
     });
-    html += '</div>';
-    $('drawerBody').innerHTML = html;
-    loadThumbs(r);
-    var bar = $('drawerAuditBar');
-    if (m === 'audit' && isAuditor()) {
-      bar.hidden = false;
-      bar.innerHTML = '<h4>流程操作（点击阶段节点推进 / 回退）</h4><div class="stage-btns">' +
-        STAGES.map(function (s) {
-          return '<button class="btn ' + (Number(r.stage) === s.k && !r.rejected ? 'primary' : 'ghost') + ' sm" data-act="toggleStage" data-k="' + s.k + '">' + esc(s.name) + '</button>';
-        }).join('') + '</div><h4>审核处理</h4><div class="stage-btns">' +
-        '<button class="btn amber sm" data-act="rejectOpen">退回申请</button>' +
-        (isAdmin() ? '<button class="btn danger sm" data-act="deleteRec">删除单据</button>' : '') +
-        '<button class="btn primary sm" data-act="exp1">一键导出</button></div>';
-    } else { bar.hidden = true; bar.innerHTML = ''; }
-    $('mask').hidden = false; $('drawer').hidden = false;
+    return out || '<div class="empty">暂无材料</div>';
   }
+
   /* ---------- 材料直接预览：缩略图 + 原文件查看 ---------- */
   var thumbUrls = [];
   function clearThumbs() {
@@ -1227,9 +1914,28 @@
       });
     });
   }
-  function viewMat(k, i) {
+  /* 可预览材料索引：点开某份材料后，用 ← → 在同一单据的材料间切换（灯箱） */
+  var pvSeq = [], pvPos = 0;
+  function buildPreviewSeq(r) {
+    var seq = [];
+    Object.keys(r.materials || {}).forEach(function (k) {
+      (r.materials[k] || []).forEach(function (f, i) { seq.push({ k: k, i: i, name: f.name || '' }); });
+    });
+    return seq;
+  }
+  function viewMatAt(delta) {
+    if (!pvSeq.length) return;
+    pvPos = (pvPos + delta + pvSeq.length) % pvSeq.length;
+    var cur = pvSeq[pvPos];
+    viewMat(cur.k, cur.i, true);
+  }
+  function viewMat(k, i, keepSeq) {
     var r = state.records.find(function (x) { return x.id === currentId; });
     if (!r) { toast('请先打开一条单据'); return Promise.resolve(); }
+    if (!keepSeq) {
+      pvSeq = buildPreviewSeq(r);
+      pvPos = Math.max(0, pvSeq.findIndex(function (x) { return x.k === k && Number(x.i) === Number(i); }));
+    }
     var f = ((r.materials && r.materials[k]) || [])[i];
     if (!f) return Promise.resolve();
     return fileBuffer(f).then(function (buf) {
@@ -1255,8 +1961,12 @@
       }
       $('modalTitle').textContent = title;
       $('modalBody').innerHTML = body;
+      var nav = pvSeq.length > 1
+        ? '<div class="lb-nav"><button class="btn ghost sm" data-act="pvPrev">← 上一份</button>' +
+          '<span class="lb-count">' + (pvPos + 1) + ' / ' + pvSeq.length + '</span>' +
+          '<button class="btn ghost sm" data-act="pvNext">下一份 →</button></div>' : '';
       $('modalFoot').innerHTML = '<button class="btn ghost sm" data-act="modalClose">关闭</button>' +
-        '<button class="btn primary sm" data-act="downloadOrig" data-k="' + esc(k) + '" data-i="' + i + '">下载原文件</button>';
+        '<button class="btn primary sm" data-act="downloadOrig" data-k="' + esc(k) + '" data-i="' + i + '">下载原文件</button>' + nav;
       $('modal').classList.add('wide');
       openModal();
     }).catch(function (e) { toast('读取材料失败：' + (e && e.message ? e.message : '未知错误')); });
@@ -1269,7 +1979,9 @@
     fileBuffer(f).then(function (buf) {
       if (!buf) { toast('该材料暂无文件本体'); return; }
       var t = fileType(f, buf);
-      var nm = sanitize((MATNAME[k] || k) + '-' + (f.name || '材料')) + '.' + t.ext;
+      var base = sanitize((MATNAME[k] || k) + '-' + (f.name || '材料'))
+        .replace(/\.(png|jpe?g|gif|webp|bmp|pdf|txt|csv|docx?|xlsx?|pptx?|zip|bin)$/i, '');
+      var nm = base + '.' + t.ext;
       download(buf, nm, t.mime);
     }).catch(function (e) { toast('下载失败：' + (e && e.message ? e.message : '未知错误')); });
   }
@@ -1291,6 +2003,23 @@
     if (window.CyWorld && window.CyWorld.setAdmin) window.CyWorld.setAdmin(adminOn);
     if (window.CyCalendar && window.CyCalendar.setAdmin) window.CyCalendar.setAdmin(adminOn);
     renderAll();
+  }
+  /* 最高管理一次解锁、全部功能可用：本机最高管理密钥换发服务端管理员会话。
+   * 行事历审核 / 客服工作台 / 公屏管理等只认服务端会话的功能随 adminOn 一并放行。
+   * 离线（file:// 或纯静态）时跳过换票，本机报销端最高管理权限不受影响。 */
+  function grantFullAdmin(keyPlain) {
+    if (!online.enabled || adminOn || !keyPlain) return;
+    return adminApi({ action: 'loginWithRoleKey', key: keyPlain }).then(function (j) {
+      adminOn = true; adminName = (j && j.name) || '最高管理'; applyAdminUI();
+    }).catch(function () { /* 换票失败不影响已获得的本机最高管理权限 */ });
+  }
+  /* 退出最高管理时同步注销服务端会话，避免本机角色已退、服务端仍放行的不一致 */
+  function dropFullAdmin(silent) {
+    if (!adminOn) { applyAdminUI(); return; }
+    adminApi({ action: 'logout' }).catch(function () { }).then(function () {
+      adminOn = false; adminName = ''; applyAdminUI();
+      if (!silent) toast('已退出管理员');
+    });
   }
   function adminOpen() {
     if (adminOn) { adminLogout(); return; }
@@ -1316,7 +2045,10 @@
   }
   function adminLogout() {
     adminApi({ action: 'logout' }).catch(function () { }).then(function () {
-      adminOn = false; adminName = ''; applyAdminUI(); toast('已退出管理员');
+      adminOn = false; adminName = '';
+      /* 完全退出最高管理：本机角色同步清除，避免工作台/审核仍在、行事历审核等却重又上锁 */
+      if (state.role === 'admin') state.role = null;
+      saveState(); applyAdminUI(); toast('已退出管理员');
     });
   }
   function adminStatus() {
@@ -1371,13 +2103,18 @@
   /* ---------- 角色解锁（仅比对摘要，密钥明文不在网页中出现） ---------- */
   function unlock(target) {
     var input = $(target === 'history' ? 'histKey' : 'audKey');
-    var role = keyRole((input && input.value) || '');
+    var plain = (input && input.value) || '';
+    var role = keyRole(plain);
     if (!role) { toast('密钥错误，请重新输入'); return; }
     if (target === 'history' && role !== 'admin') { toast('全部历史需最高管理密钥'); return; }
     if (input) input.value = '';
     state.role = role; saveState(); renderAll(); toast('已解锁：' + roleLabel(role));
+    /* 最高管理：换发服务端会话，一次解锁即可使用行事历审核 / 客服 / 公屏管理等全部功能 */
+    if (role === 'admin') grantFullAdmin(plain);
   }
-  function roleLogout() { state.role = null; saveState(); renderAll(); toast('已退出审核角色'); }
+  function roleLogout() {
+    state.role = null; saveState(); dropFullAdmin(true); renderAll(); toast('已退出审核角色');
+  }
 
   /* ---------- 提交端 ---------- */
   function initFormSelects() {
@@ -1482,8 +2219,135 @@
     $('fCount').textContent = '已选 ' + n + ' / ' + MAX_FILES + ' 份';
     if ($('fBulkCount')) $('fBulkCount').textContent = n + ' / ' + MAX_FILES;
   }
+  /* ---------- 本机表单草稿：仅写 localStorage，不进入共享 state / 服务端 ---------- */
+  var K_DRAFT = 'cy_web_v2_formdraft';
+  function draftRead() {
+    try {
+      var d = JSON.parse(localStorage.getItem(K_DRAFT) || 'null');
+      return d && typeof d === 'object' ? d : null;
+    } catch (e) { return null; }
+  }
+  function draftWrite() {
+    var d = {
+      type: $('fType').value, pay: $('fPay').value, clothing: !!$('fClothing').checked,
+      reason: $('fReason').value, total: $('fTotal').value, note: $('fNote').value, savedAt: Date.now()
+    };
+    try { localStorage.setItem(K_DRAFT, JSON.stringify(d)); } catch (e) { return false; }
+    renderDraftTip(); return true;
+  }
+  function draftApply() {
+    var d = draftRead();
+    if (!d) { toast('本机还没有草稿'); return; }
+    if (d.type) $('fType').value = d.type;
+    if (d.pay) $('fPay').value = d.pay;
+    $('fClothing').checked = !!d.clothing;
+    $('fReason').value = d.reason || '';
+    $('fTotal').value = d.total || '';
+    $('fNote').value = d.note || '';
+    $('fTotalFmt').textContent = fmtMoney(parseFloat(d.total) || 0);
+    renderFormMats(); renderDraftTip();
+    toast('已带入本机草稿（材料文件需重新选择）');
+  }
+  function draftClear() {
+    try { localStorage.removeItem(K_DRAFT); } catch (e) { }
+    renderDraftTip();
+  }
+  function renderDraftTip() {
+    var el = $('draftTip'); if (!el) return;
+    var d = draftRead();
+    el.textContent = d ? ('本机草稿：' + fmtTime(d.savedAt)) : '草稿仅保存在本机';
+  }
+
+  /* ---------- 提交前智能校验：必交项 / 格式 / 大小 / 重复内容 ---------- */
+  var ALLOW_EXT = {
+    png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, bmp: 1, pdf: 1,
+    txt: 1, csv: 1, doc: 1, docx: 1, xls: 1, xlsx: 1, ppt: 1, pptx: 1, zip: 1
+  };
+  function digestOf(f) {
+    return Promise.resolve().then(function () {
+      if (!f || !f._buf) return '';
+      var b = toUint8(f._buf);
+      if (typeof window !== 'undefined' && window.crypto && window.crypto.subtle && window.crypto.subtle.digest) {
+        return window.crypto.subtle.digest('SHA-256', b).then(function (ab) {
+          var u = new Uint8Array(ab), s = '';
+          for (var i = 0; i < u.length; i++) s += ('0' + u[i].toString(16)).slice(-2);
+          return 'sha:' + s;
+        }).catch(function () { return 'sha:' + sha256(b); });
+      }
+      return 'sha:' + sha256(b);
+    });
+  }
+  function renderCheck(problems, warns) {
+    var box = $('fCheck'); if (!box) return;
+    box.hidden = false;
+    if (!problems.length && !warns.length) {
+      box.className = 'form-check ok';
+      box.innerHTML = '<div class="ck-h">✓ 校验通过：必交材料齐全，文件格式与大小合规</div>';
+      return;
+    }
+    box.className = 'form-check';
+    var html = '<div class="ck-h">校验结果：' + problems.length + ' 项必改、' + warns.length + ' 项提醒</div><ul>';
+    problems.forEach(function (p) { html += '<li class="ck-e">' + esc(p) + '</li>'; });
+    warns.forEach(function (w) { html += '<li class="ck-w">' + esc(w) + '</li>'; });
+    box.innerHTML = html + '</ul>';
+  }
+  /* 跨单据重复报销检测：同一提交人 + 同一事由 + 同一金额，排除撤回与退回的单据 */
+  function duplicateCheck() {
+    try {
+      var me = state.user ? state.user.username : '';
+      if (!me) return [];
+      var fr = $('fReason'), ft = $('fTotal');
+      if (!fr || !ft) return [];
+      var reason = (fr.value || '').trim().toLowerCase();
+      var total = parseFloat(ft.value) || 0;
+      if (!reason || !total) return [];
+      return state.records.filter(function (r) {
+        if (isWithdrawn(r) || r.rejected) return false;
+        if ((r.userId || r.name || '') !== me) return false;
+        if (String(r.reason || '').trim().toLowerCase() !== reason) return false;
+        if (Math.abs((Number(r.total) || 0) - total) > 0.001) return false;
+        return true;
+      }).map(function (r) { return r.id; });
+    } catch (e) { return []; }
+  }
+  function checkForm() {
+    var problems = [], mats = activeMats();
+    mats.forEach(function (m) {
+      var arr = formFiles[m.key] || [], label = MATNAME[m.key] || m.key;
+      if (m.required && !arr.length) problems.push('缺少必交材料【' + label + '】');
+      if (m.multiple === false && arr.length > 1) problems.push('【' + label + '】仅支持单份，当前已选 ' + arr.length + ' 份');
+      arr.forEach(function (f) {
+        var e = String(f.ext || '').toLowerCase();
+        if (!ALLOW_EXT[e]) problems.push('【' + label + '】「' + f.name + '」格式不受支持（.' + e + '）');
+        if (Number(f.size) > MAX_ONE_FILE) problems.push('【' + label + '】「' + f.name + '」超过单文件 15 MB 上限');
+      });
+    });
+    var all = [];
+    Object.keys(formFiles).forEach(function (k) {
+      (formFiles[k] || []).forEach(function (f) { all.push({ k: k, f: f }); });
+    });
+    if (!all.length) problems.push('尚未选择任何报销材料');
+    return Promise.all(all.map(function (x) { return digestOf(x.f); })).then(function (ds) {
+      var seen = {}, warns = [];
+      all.forEach(function (x, i) {
+        var d = ds[i]; if (!d) return;
+        if (seen[d]) warns.push('「' + x.f.name + '」与「' + seen[d] + '」内容相同，可能重复上传');
+        else seen[d] = x.f.name;
+      });
+      /* 跨单据重复报销检测：同提交人 + 同事由 + 同金额，且未撤回 / 未退回 */
+      var dup = duplicateCheck();
+      if (dup.length) warns.push('可能重复报销：已有 ' + dup.length + ' 条相同事由与金额的单据（' + dup.slice(0, 2).join('、') + '），请核对后再提交');
+      renderCheck(problems, warns);
+      return { ok: !problems.length, problems: problems, warns: warns };
+    }).catch(function () {
+      renderCheck(problems, []);
+      return { ok: !problems.length, problems: problems, warns: [] };
+    });
+  }
+
   function resetForm() {
     formFiles = {};
+    var ck = $('fCheck'); if (ck) { ck.hidden = true; ck.innerHTML = ''; ck.className = 'form-check'; }
     $('fReason').value = ''; $('fTotal').value = ''; $('fTotalFmt').textContent = '¥0.00';
     $('fNote').value = ''; $('fClothing').checked = false;
     $('fType').selectedIndex = 0; $('fPay').selectedIndex = 0;
@@ -1529,32 +2393,34 @@
     var total = parseFloat($('fTotal').value) || 0;
     if (!reason) { toast('请填写报销事由'); return; }
     if (total <= 0) { toast('请填写报销总额'); return; }
-    var mats = activeMats();
-    for (var i = 0; i < mats.length; i++) {
-      if (mats[i].required && !(formFiles[mats[i].key] || []).length) {
-        toast('请上传【' + (MATNAME[mats[i].key] || mats[i].key) + '】'); return;
-      }
-    }
-    var materialObj = {};
-    Object.keys(formFiles).forEach(function (k) {
-      if ((formFiles[k] || []).length) {
-        materialObj[k] = formFiles[k].map(function (f) {
-          return { name: f.name, ext: f.ext, size: f.size, type: f.type, key: f.key, path: '', fileID: '' };
-        });
-      }
+    checkForm().then(function (res) {
+      if (!res.ok) { toast('请先修正 ' + res.problems.length + ' 项问题后再提交'); return; }
+      if (res.warns.length) toast('提醒：' + res.warns[0]);
+      var materialObj = {};
+      var now = Date.now(), by = whoAmI();
+      Object.keys(formFiles).forEach(function (k) {
+        if ((formFiles[k] || []).length) {
+          materialObj[k] = formFiles[k].map(function (f) {
+            return {
+              name: f.name, ext: f.ext, size: f.size, type: f.type, key: f.key, path: '', fileID: '',
+              round: 1, addedAt: now, addedBy: by
+            };
+          });
+        }
+      });
+      var rec = {
+        id: genId('R'), userId: state.user.username, name: state.user.username, sid: '',
+        academy: state.user.academy || '', dept: state.user.dept || '', phone: '',
+        reason: reason, type: $('fType').value, payMethod: $('fPay').value,
+        clothing: $('fClothing').checked, total: total, note: ($('fNote').value || '').trim(),
+        materials: materialObj, stage: 0, rejected: false, rejectReason: '', rejectAt: 0,
+        rejectBy: '', rejectLog: [], stageLog: { 0: now }, createdAt: now, updatedAt: now
+      };
+      state.records.unshift(rec);
+      draftWrite();
+      saveState(); resetForm(); renderAll();
+      toast('提交成功：' + rec.id);
     });
-    var now = Date.now();
-    var rec = {
-      id: genId('R'), userId: state.user.username, name: state.user.username, sid: '',
-      academy: state.user.academy || '', dept: state.user.dept || '', phone: '',
-      reason: reason, type: $('fType').value, payMethod: $('fPay').value,
-      clothing: $('fClothing').checked, total: total, note: ($('fNote').value || '').trim(),
-      materials: materialObj, stage: 0, rejected: false, rejectReason: '', rejectAt: 0,
-      rejectBy: '', rejectLog: [], stageLog: { 0: now }, createdAt: now, updatedAt: now
-    };
-    state.records.unshift(rec);
-    saveState(); resetForm(); renderAll();
-    toast('提交成功：' + rec.id);
   }
 
   /* ---------- 审核流转（对齐 store.js toggleStage / rejectRecord） ---------- */
@@ -1564,6 +2430,7 @@
   function toggleStage(k) {
     var r = state.records.find(function (x) { return x.id === currentId; });
     if (!r || !isAuditor()) return;
+    if (isArchived(r)) { toast('该单据已学年归档，只读不可编辑'); return; }
     var v = Number(k);
     r.stageLog = r.stageLog || {};
     if (r.rejected && v <= r.stage) clearRejectActive(r);
@@ -1584,6 +2451,7 @@
   function rejectConfirm() {
     var r = state.records.find(function (x) { return x.id === currentId; });
     if (!r) { closeModal(); return; }
+    if (isArchived(r)) { closeModal(); toast('该单据已学年归档，只读不可编辑'); return; }
     var txt = ($('rejText').value || '').trim();
     if (!txt) { toast('请填写退回原因'); return; }
     r.rejected = true; r.stage = 0;
@@ -1594,10 +2462,65 @@
     saveState(); closeModal(); renderAll(); openDrawer(r.id, 'audit');
     toast('已退回该申请');
   }
+  /* ---------- 批量审核：对勾选单据逐条复用单条流转规则，逐条留痕 ----------
+   * 仅作用于当前审核列表勾选项，跳过已完成 / 已撤回 / 已退回的单据；
+   * 批量退回要求填写统一原因，写入每条单据的 rejectLog。 */
+  function auditSelectedRecords() {
+    var ids = auditSelected.size ? auditSelected : new Set();
+    return auditFiltered().filter(function (r) { return ids.has(r.id) && !isArchived(r); });
+  }
+  function auditBatchAdvance() {
+    if (!isAuditor()) { toast('请先解锁审核身份'); return; }
+    var list = auditSelectedRecords();
+    if (!list.length) { toast('请先勾选要批量通过的单据'); return; }
+    var done = list.filter(function (r) { return !r.rejected && r.stage >= 4; }).length;
+    var work = list.filter(function (r) { return !r.rejected && r.stage < 4; });
+    if (!work.length) { toast('所选单据均已处于「项目已完成」，无需再次推进'); return; }
+    var stamp = Date.now();
+    work.forEach(function (r) {
+      var v = Math.min(4, (Number(r.stage) || 0) + 1);
+      r.stageLog = r.stageLog || {};
+      r.stage = v; r.stageLog[v] = stamp;
+      if (r.rejected) clearRejectActive(r);
+      r.updatedAt = stamp;
+    });
+    auditSelected.clear();
+    saveState(); renderAll();
+    toast('已批量通过 ' + work.length + ' 条' + (done ? '，跳过已完成 ' + done + ' 条' : ''));
+  }
+  function auditBatchRejectOpen() {
+    if (!isAuditor()) { toast('请先解锁审核身份'); return; }
+    if (!auditSelectedRecords().length) { toast('请先勾选要批量退回的单据'); return; }
+    $('modalTitle').textContent = '批量退回（必填原因）';
+    $('modalBody').innerHTML = '<p class="hint">将对勾选的 ' + auditSelectedRecords().length +
+      ' 条单据统一填写退回原因，退回后均回到「已提交」阶段。已完成 / 已退回的单据会自动跳过。</p>' +
+      '<textarea class="fin" id="rejText" maxlength="200" placeholder="请输入退回原因（必填）"></textarea>';
+    $('modalFoot').innerHTML = '<button class="btn ghost" data-act="modalClose">取消</button>' +
+      '<button class="btn danger" data-act="auditBatchRejectConfirm">确认批量退回</button>';
+    openModal();
+  }
+  function auditBatchRejectConfirm() {
+    var txt = (($('rejText') || {}).value || '').trim();
+    if (!txt) { toast('请填写退回原因'); return; }
+    var list = auditSelectedRecords().filter(function (r) { return !r.rejected && r.stage < 4; });
+    if (!list.length) { toast('所选单据均已退回或已完成，无需处理'); return; }
+    var by = roleLabel(isAdmin() ? 'admin' : state.role), stamp = Date.now(), skipped = auditSelectedRecords().length - list.length;
+    list.forEach(function (r) {
+      r.rejected = true; r.stage = 0;
+      r.rejectReason = txt; r.rejectAt = stamp; r.rejectBy = by;
+      r.rejectLog = r.rejectLog || [];
+      r.rejectLog.push({ reason: txt, by: by, at: stamp });
+      r.updatedAt = stamp;
+    });
+    auditSelected.clear();
+    saveState(); closeModal(); renderAll();
+    toast('已批量退回 ' + list.length + ' 条' + (skipped ? '，跳过 ' + skipped + ' 条' : ''));
+  }
   function deleteRec() {
     if (!isAdmin()) { toast('仅最高管理可删除项目'); return; }
     var r = state.records.find(function (x) { return x.id === currentId; });
     if (!r) return;
+    if (isArchived(r)) { toast('该单据已学年归档，只读不可删除'); return; }
     confirmDialog('删除单据', '确认删除《' + r.reason + '》及其全部材料？此操作不可恢复。', function () {
       releaseRecordFiles(r).then(function () {
         state.records = state.records.filter(function (x) { return x.id !== r.id; });
@@ -1606,15 +2529,59 @@
       });
     });
   }
+  /* 撤回：单据退出审核流程、回到可编辑状态；材料保留以便修改后重新提交 */
+  function withdrawRec() {
+    var r = state.records.find(function (x) { return x.id === currentId; });
+    if (!r) return;
+    if (isArchived(r)) { toast('该单据已学年归档，只读不可撤回'); return; }
+    if (!state.user && !isAdmin() && !isAuditor()) { toast('请先完成身份登记'); return; }
+    if (isWithdrawn(r)) { toast('该单据已处于撤回状态'); return; }
+    confirmDialog('撤回单据', '确认撤回《' + esc(r.reason) + '》？撤回后将退出审核流程，修改材料后可重新提交。', function () {
+      r.withdrawn = true;
+      r.withdrawLog = r.withdrawLog || [];
+      r.withdrawLog.push({ at: Date.now(), by: whoAmI() });
+      r.updatedAt = Date.now();
+      saveState(); renderAll(); openDrawer(r.id, 'track');
+      toast('已撤回，可在「进度」中修改后重新提交');
+    });
+  }
+  /* 重新提交：撤销撤回态与退回态，阶段重置为 0 重新进入审核 */
+  function resubmitRec() {
+    var r = state.records.find(function (x) { return x.id === currentId; });
+    if (!r) return;
+    if (!state.user && !isAdmin() && !isAuditor()) { toast('请先完成身份登记'); return; }
+    var mats = getMaterials(r.type || '活动', !!r.clothing);
+    for (var i = 0; i < mats.length; i++) {
+      if (mats[i].required && !(r.materials && (r.materials[mats[i].key] || []).length)) {
+        toast('请补充【' + (MATNAME[mats[i].key] || mats[i].key) + '】后再提交'); return;
+      }
+    }
+    confirmDialog('重新提交', '确认重新提交《' + esc(r.reason) + '》？将回到「已提交」阶段重新进入审核流程。', function () {
+      var now = Date.now();
+      r.withdrawn = false;
+      clearRejectActive(r);
+      r.stage = 0;
+      r.stageLog = { 0: now };
+      r.reSubmitLog = r.reSubmitLog || [];
+      r.reSubmitLog.push({ at: now, by: whoAmI() });
+      r.updatedAt = now;
+      saveState(); renderAll(); openDrawer(r.id, 'track');
+      toast('已重新提交，单据回到「已提交」阶段');
+    });
+  }
+
   function onDrawerFiles(input) {
     var r = state.records.find(function (x) { return x.id === currentId; });
     if (!r) return;
+    if (!state.user && !isAdmin() && !isAuditor()) { toast('请先完成身份登记'); input.value = ''; return; }
     var files = Array.from(input.files || []); if (!files.length) return;
     var free = MAX_FILES - countMats(r);
     if (free <= 0) { toast('已达 ' + MAX_FILES + ' 份上限'); input.value = ''; return; }
     var use = files.slice(0, free);
+    var round = nextRound(r), at = Date.now(), by = whoAmI();
     (async function () {
       if (!r.materials.other) r.materials.other = [];
+      var added = 0;
       for (var i = 0; i < use.length; i++) {
         var file = use[i], buf = await file.arrayBuffer(), key = uid();
         await putFile(key, new Uint8Array(buf));
@@ -1622,27 +2589,109 @@
         r.materials.other.push({
           name: file.name, ext: ext, size: buf.byteLength,
           type: /^(png|jpg|jpeg|gif|webp|bmp|avif)$/i.test(ext) ? 'image' : 'file',
-          key: key, path: '', fileID: ''
+          key: key, path: '', fileID: '',
+          round: round, addedAt: at, addedBy: by
         });
+        added++;
       }
+      if (added) {
+        r.supplementLog = r.supplementLog || [];
+        r.supplementLog.push({ round: round, count: added, at: at, by: by });
+      }
+      r.updatedAt = Date.now();
       input.value = ''; saveState(); renderAll();
       openDrawer(r.id, currentTab === 'audit' ? 'audit' : 'track');
-      toast('已添加 ' + use.length + ' 个本地文件');
+      toast('已补充 ' + added + ' 份（' + roundLabel(round) + '）');
     })().catch(function (e) { toast('读取文件失败：' + e.message); });
+  }
+  /* 删除单据中的任一份材料（原始或补充均可），同步释放文件本体并记录 */
+  function delDrawerMat(k, i) {
+    var r = state.records.find(function (x) { return x.id === currentId; });
+    if (!r) return;
+    if (!state.user && !isAdmin() && !isAuditor()) { toast('请先完成身份登记'); return; }
+    var arr = (r.materials && r.materials[k]) || [];
+    var f = arr[i]; if (!f) return;
+    confirmDialog('删除材料', '确认删除【' + esc(MATNAME[k] || k) + '】中的「' + esc(f.name || '材料') +
+      '」？此操作不可恢复。', function () {
+      if (f.key) delFile(f.key);
+      arr.splice(i, 1);
+      if (!arr.length) delete r.materials[k];
+      r.deleteLog = r.deleteLog || [];
+      r.deleteLog.push({ at: Date.now(), by: whoAmI(), key: k, name: f.name || '' });
+      r.updatedAt = Date.now();
+      saveState(); renderAll(); openDrawer(r.id, currentTab === 'audit' ? 'audit' : 'track');
+      toast('材料已删除');
+    });
   }
 
   /* ---------- 公告 ---------- */
+  var annImages = [];   /* 公告编辑器临时附件（保存时写入公告对象） */
+  function annImagesHtml(imgs, clickable) {
+    if (!imgs || !imgs.length) return '';
+    return '<div class="ann-imgs">' + imgs.map(function (im, i) {
+      return '<div class="ann-img"' + (clickable ? ' data-act="annPreview"' : '') + ' data-key="' + esc(im.key) + '" data-name="' + esc(im.name || '') + '">' +
+        '<img data-ann-thumb="' + esc(im.key) + '" alt="' + esc(im.name || '附件') + '" loading="lazy">' +
+        (clickable ? '' : '<button class="ann-img-x" data-act="annImgDel" data-i="' + i + '" title="移除">×</button>') + '</div>';
+    }).join('') + '</div>';
+  }
+  function loadAnnThumbs(imgs) {
+    (imgs || []).forEach(function (im) {
+      var boxes = document.querySelectorAll('[data-ann-thumb]');
+      var box = null;
+      for (var i = 0; i < boxes.length; i++) { if (boxes[i].getAttribute('data-ann-thumb') === im.key) { box = boxes[i]; break; } }
+      if (!box) return;
+      getFile(im.key).then(function (buf) {
+        if (!buf) return;
+        var url = URL.createObjectURL(new Blob([buf], { type: im.type || 'image/png' }));
+        box.src = url;
+      }).catch(function () { });
+    });
+  }
   function annEditor(id) {
     if (!isAdmin()) { toast('仅最高管理可发布 / 修改公告'); return; }
     var a = id ? state.announcements.find(function (x) { return x._id === id; }) : null;
+    annImages = a && a.images ? a.images.slice() : [];
     $('modalTitle').textContent = a ? '编辑公告' : '发布公告';
     $('modalBody').innerHTML =
       '<div class="frow"><label class="req">标题</label><input class="fin" id="anTitle" maxlength="60" value="' + esc(a ? a.title : '') + '" placeholder="请输入公告标题"></div>' +
       '<div class="frow"><label>内容</label><textarea class="fin" id="anContent" maxlength="1000" placeholder="请输入公告内容（选填）">' + esc(a ? a.content : '') + '</textarea></div>' +
+      '<div class="frow"><label>图片附件</label><div><label class="btn ghost sm file-btn">添加图片<input type="file" id="anImages" accept="image/*" multiple hidden></label>' +
+      '<span class="hint"> 可多张，单张不超过 8 MB</span></div></div>' +
+      '<div id="anImgPreview">' + annImagesHtml(annImages) + '</div>' +
       '<label class="chk" style="margin-top:10px"><input type="checkbox" id="anPinned" ' + (a && a.pinned ? 'checked' : '') + '> 置顶显示</label>';
     $('modalFoot').innerHTML = '<button class="btn ghost" data-act="modalClose">取消</button>' +
       '<button class="btn primary" data-act="annSave" data-id="' + esc(id || '') + '">' + (a ? '保存' : '发布') + '</button>';
     openModal();
+    loadAnnThumbs(annImages);
+    var inp = $('anImages');
+    if (inp) inp.addEventListener('change', function () {
+      var files = Array.from(inp.files || []);
+      var chain = Promise.resolve();
+      files.forEach(function (f) {
+        chain = chain.then(function () {
+          if (f.size > 8 * 1024 * 1024) { toast('已跳过超大图片：' + f.name); return; }
+          if (annImages.length >= 9) { toast('最多 9 张图片'); return; }
+          return f.arrayBuffer().then(function (buf) {
+            var key = 'an' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+            return putFile(key, new Uint8Array(buf)).then(function () {
+              annImages.push({ key: key, name: f.name, size: f.size, type: f.type || 'image/png' });
+            });
+          });
+        });
+      });
+      chain.then(function () {
+        inp.value = '';
+        var pv = $('anImgPreview'); if (pv) pv.innerHTML = annImagesHtml(annImages);
+        loadAnnThumbs(annImages);
+      }).catch(function (e) { toast('图片读取失败：' + e.message); });
+    });
+  }
+  function annImgDel(i) {
+    var im = annImages[i];
+    if (im && im.key) delFile(im.key);
+    annImages.splice(i, 1);
+    var pv = $('anImgPreview'); if (pv) pv.innerHTML = annImagesHtml(annImages);
+    loadAnnThumbs(annImages);
   }
   function annSave(id) {
     var title = ($('anTitle').value || '').trim();
@@ -1651,9 +2700,9 @@
     if (id) {
       var a = state.announcements.find(function (x) { return x._id === id; });
       if (!a) { closeModal(); return; }
-      a.title = title; a.content = content; a.pinned = pinned; a.updatedAt = now;
+      a.title = title; a.content = content; a.pinned = pinned; a.images = annImages.slice(); a.updatedAt = now;
     } else {
-      state.announcements.push({ _id: genId('A'), title: title, content: content, pinned: pinned, createdAt: now, updatedAt: now });
+      state.announcements.push({ _id: genId('A'), title: title, content: content, pinned: pinned, images: annImages.slice(), readBy: [], createdAt: now, updatedAt: now });
     }
     saveState(); closeModal(); renderAll(); toast(id ? '公告已保存' : '公告已发布');
   }
@@ -1767,7 +2816,7 @@
               // 扩展名以文件头为准：PNG 就写 .png，PDF 就写 .pdf，避免被误标成文本
               var t = fileType(f, buf);
               var raw = sanitize(f.name || MATNAME[k] || '材料');
-              raw = raw.replace(/\.(png|jpe?g|gif|webp|bmp|pdf|txt|csv|docx?|xlsx?|zip|bin)$/i, '') || '材料';
+              raw = raw.replace(/\.(png|jpe?g|gif|webp|bmp|pdf|txt|csv|docx?|xlsx?|pptx?|zip|bin)$/i, '') || '材料';
               var nm = folder + '/' + pad(idx) + '-' + raw + '.' + t.ext;
               out.push({ name: base + nm, buffer: buf });
               bump();
@@ -1777,6 +2826,102 @@
         }, Promise.resolve());
       });
     }, Promise.resolve()).then(function () { return out; });
+  }
+  /* 导出当前列表的明细 CSV（UTF-8 BOM，Excel 直接打开不乱码） */
+  function exportCsv() {
+    var list = currentExportList();
+    if (!list.length) { toast('当前结果为空，无明细可导出'); return; }
+    download(textBuffer(buildCsv(list)), '报销明细-' + dateStr() + '.csv', 'text/csv;charset=utf-8');
+    toast('已导出 ' + list.length + ' 条单据明细 CSV');
+  }
+  /* ---------- 操作日志导出 CSV ----------
+   * 把 auditEventsOf 聚合的七类事件按时间范围导出，用于审计对账与工作交接。
+   * 范围可选「当前审核筛选结果 / 全部单据」，时间可选「全部 / 近 30 天 / 自定义起止」。 */
+  function dateInputStr(d) {
+    var y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+  /* 单条单据的操作记录导出（详情抽屉内按钮） */
+  function exportOneAuditCsv() {
+    var r = state.records.find(function (x) { return x.id === currentId; });
+    if (!r) { toast('请先打开一条单据'); return; }
+    var head = ['单据编号', '报销事由', '提交人', '部门', '事件时间', '事件类型', '事件内容', '操作人'];
+    var kindName = { submit: '提交', stage: '阶段推进', reject: '退回', withdraw: '撤回', resubmit: '重新提交', supplement: '补充材料', delete: '删除材料' };
+    var rows = auditEventsOf(r).map(function (ev) {
+      return [r.id, r.reason, r.name, r.dept || '', fmtTime(ev.at), kindName[ev.kind] || ev.kind, ev.text, ev.by];
+    });
+    if (!rows.length) { toast('该单据暂无操作记录'); return; }
+    var csv = '\uFEFF' + [head].concat(rows).map(function (x) { return x.map(csvCell).join(','); }).join('\r\n');
+    download(textBuffer(csv), '操作记录-' + r.id + '.csv', 'text/csv;charset=utf-8');
+    toast('已导出该单据的 ' + rows.length + ' 条操作记录');
+  }
+  function exportAuditCsvOpen() {
+    if (!isAuditor()) { toast('请先解锁审核身份'); return; }
+    var now = new Date(), ago = new Date(Date.now() - 30 * 86400000);
+    var cnt = auditFiltered().length;
+    $('modalTitle').textContent = '导出操作记录 CSV';
+    $('modalBody').innerHTML = '<p class="hint">导出所选单据的全部操作事件（提交 / 推进 / 退回 / 撤回 / 重提 / 补充 / 删除），按时间倒序，UTF-8 BOM，Excel 可直接打开。</p>' +
+      '<div class="frow"><label>导出范围</label><select class="fin" id="oaScope">' +
+      '<option value="filtered">当前审核筛选结果（' + cnt + ' 条）</option><option value="all">全部单据（' + state.records.length + ' 条）</option></select></div>' +
+      '<div class="frow"><label>时间范围</label><select class="fin" id="oaRange">' +
+      '<option value="all">全部时间</option><option value="30">近 30 天</option><option value="custom">自定义起止</option></select></div>' +
+      '<div class="frow" id="oaCustomRow" hidden><label>起止日期</label><div style="display:flex;gap:8px;align-items:center">' +
+      '<input type="date" class="fin" id="oaFrom" value="' + dateInputStr(ago) + '">' +
+      '<span class="hint">至</span><input type="date" class="fin" id="oaTo" value="' + dateInputStr(now) + '"></div></div>';
+    $('modalFoot').innerHTML = '<button class="btn ghost" data-act="modalClose">取消</button>' +
+      '<button class="btn primary" data-act="exportAuditCsvConfirm">导出 CSV</button>';
+    var sel = $('oaRange');
+    if (sel) sel.addEventListener('change', function () {
+      var row = $('oaCustomRow'); if (row) row.hidden = sel.value !== 'custom';
+    });
+    openModal();
+  }
+  function exportAuditCsvConfirm() {
+    var scope = (($('oaScope') || {}).value) || 'filtered';
+    var range = (($('oaRange') || {}).value) || 'all';
+    var from = 0, to = 9007199254740991;
+    if (range === '30') from = Date.now() - 30 * 86400000;
+    else if (range === 'custom') {
+      var f = ($('oaFrom') || {}).value, t = ($('oaTo') || {}).value;
+      if (f) from = new Date(f + 'T00:00:00').getTime();
+      if (t) to = new Date(t + 'T23:59:59').getTime();
+      if (from > to) { toast('起始日期不能晚于结束日期'); return; }
+    }
+    var list = scope === 'all' ? state.records.slice() : auditFiltered();
+    var head = ['单据编号', '报销事由', '提交人', '部门', '事件时间', '事件类型', '事件内容', '操作人'];
+    var kindName = { submit: '提交', stage: '阶段推进', reject: '退回', withdraw: '撤回', resubmit: '重新提交', supplement: '补充材料', delete: '删除材料' };
+    var rows = [];
+    list.forEach(function (r) {
+      auditEventsOf(r).forEach(function (ev) {
+        if (ev.at < from || ev.at > to) return;
+        rows.push({ at: ev.at, cells: [r.id, r.reason, r.name, r.dept || '', fmtTime(ev.at), kindName[ev.kind] || ev.kind, ev.text, ev.by] });
+      });
+    });
+    rows.sort(function (a, b) { return b.at - a.at; });
+    if (!rows.length) { toast('所选范围内没有操作记录'); return; }
+    var csv = '\uFEFF' + [head].concat(rows.map(function (x) { return x.cells; }))
+      .map(function (x) { return x.map(csvCell).join(','); }).join('\r\n');
+    closeModal();
+    download(textBuffer(csv), '操作记录-' + dateStr() + '.csv', 'text/csv;charset=utf-8');
+    toast('已导出 ' + rows.length + ' 条操作记录');
+  }
+  /* 从历史单据复制新建：带入常用字段，附件不复制（避免文件本体被误关联） */
+  function copyRec(id) {
+    var r = state.records.find(function (x) { return x.id === id; });
+    if (!r) { toast('单据不存在'); return; }
+    resetForm();
+    $('fReason').value = r.reason || '';
+    $('fTotal').value = r.total ? String(r.total) : '';
+    $('fTotalFmt').textContent = fmtMoney($('fTotal').value);
+    $('fNote').value = r.note || '';
+    $('fClothing').checked = !!r.clothing;
+    var tv = $('fType');
+    if (tv && Array.prototype.some.call(tv.options, function (o) { return o.value === r.type; })) tv.value = r.type;
+    var pv = $('fPay');
+    if (pv && r.payMethod && Array.prototype.some.call(pv.options, function (o) { return o.value === r.payMethod; })) pv.value = r.payMethod;
+    renderFormMats();
+    switchTab('submit');
+    toast('已带入原单据字段，请核对后补充材料并提交（附件不会复制）');
   }
   function exportRecords(list) {
     if (!list.length) { toast('请先选择要导出的单据'); return; }
@@ -1822,7 +2967,9 @@
           name: (f && f.name) || MATNAME[k] || k,
           ext: (f && f.ext && f.ext !== 'IMG') ? String(f.ext).toLowerCase() : guessExt((f && (f.path || f.name)) || ''),
           size: (f && Number(f.size)) || 0,
-          key: (f && f.key) || '', path: (f && f.path) || '', fileID: (f && f.fileID) || ''
+          key: (f && f.key) || '', path: (f && f.path) || '', fileID: (f && f.fileID) || '',
+          round: Math.max(1, Number(f && f.round) || 1),
+          addedAt: Number(f && f.addedAt) || 0, addedBy: (f && f.addedBy) || ''
         };
       });
     });
@@ -1835,6 +2982,11 @@
       rejected: !!x.rejected, rejectReason: x.rejectReason || '', rejectAt: Number(x.rejectAt) || 0,
       rejectBy: x.rejectBy || '', rejectLog: Array.isArray(x.rejectLog) ? x.rejectLog : [],
       stageLog: x.stageLog || { 0: x.createdAt || Date.now() },
+      withdrawn: !!x.withdrawn,
+      withdrawLog: Array.isArray(x.withdrawLog) ? x.withdrawLog : [],
+      supplementLog: Array.isArray(x.supplementLog) ? x.supplementLog : [],
+      reSubmitLog: Array.isArray(x.reSubmitLog) ? x.reSubmitLog : [],
+      deleteLog: Array.isArray(x.deleteLog) ? x.deleteLog : [],
       createdAt: Number(x.createdAt) || Date.now(), updatedAt: Number(x.updatedAt) || Date.now()
     };
   }
@@ -1981,11 +3133,19 @@
    * 做记录级合并并返回全量，客户端以返回值覆盖本机，保证各端最终一致。 */
   var online = {
     enabled: false, applying: false, pushing: false,
-    pushTimer: null, pollTimer: null, rev: 0, lastOk: 0
+    pushTimer: null, pollTimer: null, retryTimer: null, failCount: 0, rev: 0, lastOk: 0
   };
 
   function apiFetch(p, opt) {
-    return fetch(p, Object.assign({ cache: 'no-store' }, opt || {})).then(function (res) {
+    opt = opt || {};
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var ms = Number(opt.timeoutMs) || 20000;      // 默认 20 秒超时，避免请求悬挂导致同步卡死
+    var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) { } }, ms) : null;
+    var init = Object.assign({ cache: 'no-store' }, opt);
+    delete init.timeoutMs;
+    if (ctl) init.signal = ctl.signal;
+    function stop() { if (timer) { clearTimeout(timer); timer = null; } }
+    return fetch(p, init).then(function (res) {
       return res.text().then(function (txt) {
         var j = {};
         try { j = JSON.parse(txt || '{}'); } catch (e) { j = {}; }
@@ -1993,6 +3153,10 @@
         if (j && j.ok === false) throw new Error(j.msg || '服务端拒绝请求');
         return j;
       });
+    }).then(function (j) { stop(); return j; }, function (e) {
+      stop();
+      if (e && e.name === 'AbortError') throw new Error('请求超时（网络较慢）');
+      throw e;
     });
   }
   function apiPost(body) {
@@ -2002,6 +3166,28 @@
   }
   function setOnlineStatus(t) {
     try { if ($('syncStatus')) $('syncStatus').textContent = t; } catch (e) { }
+    /* 同步状态实时反映到设置页角标；文字含"同步/已连接/已互通"视为正常，含"失败/中断"视为异常 */
+    try {
+      var chip = $('syncChipInline');
+      if (chip) {
+        var bad = /失败|中断|重试/.test(t);
+        chip.className = 'sync-chip ' + (bad ? 'warn' : (online.enabled ? 'ok' : 'local'));
+        chip.textContent = bad ? '● 同步异常' : (online.enabled ? '● 多端同步已启用' : '○ 本机模式');
+      }
+    } catch (e) { }
+  }
+  /* 本机元数据占用估算：localStorage 已用字节 / 常见 5MB 配额，附容量告警 */
+  function storageCapacityLine() {
+    var used = 0;
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (Object.prototype.hasOwnProperty.call(localStorage, k)) used += (k.length + String(localStorage.getItem(k) || '').length) * 2;
+      });
+    } catch (e) { }
+    var quota = 5 * 1024 * 1024, pct = Math.min(100, Math.round(used / quota * 100));
+    var cls = pct >= 80 ? 'warn' : (pct >= 50 ? 'mid' : 'ok');
+    var tip = pct >= 80 ? ' · 接近上限，建议清理旧单据或导出备份' : '';
+    return '<span class="sync-chip ' + cls + '">本机存储 ' + (used / 1024).toFixed(0) + ' KB / 约 5 MB（' + pct + '%）' + tip + '</span>';
   }
   function userBusy() {
     var el = document.activeElement;
@@ -2055,6 +3241,7 @@
   function onlinePush() {
     if (!online.enabled || online.applying) return;
     if (online.pushing) { scheduleOnlinePush(); return; }
+    clearTimeout(online.retryTimer);
     online.pushing = true;
     return apiPost({
       baseRev: online.rev,
@@ -2063,17 +3250,25 @@
       tombs: state.tombs || {}
     }).then(function (j) {
       online.pushing = false;
+      online.failCount = 0;
       online.lastOk = Date.now();
       applyRemote(j);
       setOnlineStatus('在线共享 ✓ 已同步（' + new Date().toLocaleTimeString('zh-CN') + '）· 所有打开此链接的设备共用同一份数据');
     }).catch(function (e) {
       online.pushing = false;
-      setOnlineStatus('同步失败：' + e.message + '（数据已存本机，稍后自动重试）');
+      online.failCount = (online.failCount || 0) + 1;
+      /* 失败自动重试：间隔 3s、6s、12s…最长 30s，避免网络抖动时把改动留在本机不传 */
+      var wait = Math.min(30000, 3000 * Math.pow(2, Math.min(4, online.failCount - 1)));
+      clearTimeout(online.retryTimer);
+      online.retryTimer = setTimeout(function () { if (online.enabled && !online.pushing) onlinePush(); }, wait);
+      setOnlineStatus('同步失败：' + e.message + '（数据已存本机，' + Math.round(wait / 1000) + ' 秒后自动重试）');
     });
   }
   function onlinePoll() {
     if (!online.enabled || online.applying || online.pushing || userBusy()) return;
-    apiFetch('./api/state').then(function (j) {
+    if (document.hidden) return;                  // 页面在后台时暂停轮询，切回前台会立即补拉一次
+    apiFetch('./api/state?rev=' + encodeURIComponent(online.rev)).then(function (j) {
+      if (j && j.unchanged) { online.lastOk = Date.now(); return; }
       if (j && Number(j.rev) !== online.rev) applyRemote(j);
       online.lastOk = Date.now();
     }).catch(function () { setOnlineStatus('连接中断，正在重试；本地功能不受影响'); });
@@ -2093,11 +3288,224 @@
         clearInterval(online.pollTimer);
         online.pollTimer = setInterval(onlinePoll, 6000);
         document.addEventListener('visibilitychange', function () { if (!document.hidden) onlinePoll(); });
-        window.addEventListener('online', onlinePoll);
+        window.addEventListener('online', function () { onlinePoll(); if (online.failCount) onlinePush(); });
         toast('已连接多端共享：单据与公告将在各设备间自动同步');
       });
     }).catch(function () {
       // 纯静态托管（无 /api 后端）：安静降级为纯本地模式，不打扰用户
+    });
+  }
+
+  /* ---------- 背景音乐（全部用户可用 / 默认关闭 / 可添加自己的 MP3） ----------
+   * 曲目 = 站内默认 bgm.mp3 + 用户在本机添加的 MP3。自备曲目以 Blob 存 IndexedDB，
+   * 用 Object URL 播放，不上传、不进入 state、不参与导出与多端同步。
+   * 每次打开页面都是关闭状态，必须点「♪ 背景音乐」或曲目才播放；不自动续播。 */
+  var K_BGM = 'cy_web_v2_bgm';
+  var BGM_DB = 'cy_web_music', BGM_STORE = 'tracks';
+  var bgm = null, bgmOn = false, bgmVol = 0.35, bgmSrcId = '';
+  var bgmTracks = [], bgmCurId = 'site', bgmUrls = {};
+  function bgmPref() {
+    try {
+      var p = JSON.parse(localStorage.getItem(K_BGM) || 'null');
+      return p && typeof p === 'object' ? p : {};
+    } catch (e) { return {}; }
+  }
+  function bgmSave() {
+    try { localStorage.setItem(K_BGM, JSON.stringify({ vol: bgmVol, cur: bgmCurId })); } catch (e) { }
+  }
+  function bgmEnsure() {
+    if (bgm) return bgm;
+    if (typeof window === 'undefined' || !window.Audio) return null;
+    try {
+      bgm = new window.Audio();
+      bgm.loop = true; bgm.preload = 'none'; bgm.volume = bgmVol;
+    } catch (e) { bgm = null; }
+    return bgm;
+  }
+  function bgmCurTrack() {
+    for (var i = 0; i < bgmTracks.length; i++) if (bgmTracks[i].id === bgmCurId) return bgmTracks[i];
+    return bgmTracks[0] || null;
+  }
+  function bgmSetSrc() {
+    var a = bgmEnsure(), t = bgmCurTrack();
+    if (!a || !t || !t.url) return false;
+    if (bgmSrcId !== t.id) {
+      try { a.pause(); } catch (e) { }
+      a.src = t.url; bgmSrcId = t.id; bgmOn = false;
+    }
+    a.volume = bgmVol;
+    return true;
+  }
+  function bgmRenderChrome() {
+    var b = $('bgmBtn');
+    if (b) {
+      b.hidden = false;
+      b.textContent = bgmOn ? '♪ 暂停音乐' : '♪ 背景音乐';
+      if (b.classList && b.classList.toggle) b.classList.toggle('primary', bgmOn);
+    }
+    var c = $('bgmSettingCard'); if (c) c.hidden = false;
+    var s = $('bgmVol'), sv = $('bgmVolVal');
+    if (s) s.value = String(Math.round(bgmVol * 100));
+    if (sv) sv.textContent = Math.round(bgmVol * 100) + '%';
+  }
+  function bgmRender() {
+    bgmRenderChrome();
+    var list = $('bgmList');
+    if (!list) return;
+    list.innerHTML = bgmTracks.map(function (t) {
+      var cur = t.id === bgmCurId;
+      return '<div class="row" style="gap:6px;margin:6px 0;flex-wrap:wrap">' +
+        '<button class="btn ' + (cur ? 'primary' : 'ghost') + ' sm" data-act="bgmPick" data-id="' + esc(t.id) + '">' +
+        (cur ? '▶ ' : '♪ ') + esc(t.name) + '</button>' +
+        (t.builtin ? '<span class="tag s2">内置</span>' :
+          '<button class="btn ghost sm" data-act="bgmDel" data-id="' + esc(t.id) + '">删除</button>') +
+        '</div>';
+    }).join('') || '<div style="font-size:13px;color:var(--text2)">暂无曲目</div>';
+  }
+  /* 入口对所有角色常显；renderGlobal 每次只刷新按钮与音量，不重建曲目列表 */
+  function applyBgmVisibility() { bgmRenderChrome(); }
+  function bgmStart(silent) {
+    if (!bgmSetSrc()) { if (!silent) toast('没有可播放的音乐'); return Promise.resolve(false); }
+    var a = bgmEnsure();
+    return a.play().then(function () {
+      bgmOn = true; bgmRenderChrome(); return true;
+    }).catch(function () {
+      if (!silent) toast('浏览器拦截了播放，请再点一次'); return false;
+    });
+  }
+  function bgmPause() {
+    var a = bgmEnsure(); if (a) { try { a.pause(); } catch (e) { } }
+    bgmOn = false; bgmRenderChrome();
+  }
+  function toggleBgm() {
+    if (bgmOn) { bgmPause(); toast('背景音乐已暂停'); }
+    else bgmStart(false).then(function (ok) { if (ok) toast('背景音乐已开启'); });
+  }
+  function bgmSetVolume(v) {
+    var n = Number(v);
+    bgmVol = isNaN(n) ? 0 : Math.min(1, Math.max(0, n / 100));
+    var a = bgmEnsure(); if (a) a.volume = bgmVol;
+    bgmSave(); bgmRenderChrome();
+  }
+  function bgmPick(id) {
+    var t = null;
+    bgmTracks.forEach(function (x) { if (x.id === id) t = x; });
+    if (!t) return;
+    bgmCurId = id; bgmSave();
+    if (bgmSrcId !== id) {
+      var a = bgmEnsure();
+      if (a) { try { a.pause(); } catch (e) { } a.src = t.url; bgmSrcId = id; a.volume = bgmVol; }
+      bgmOn = false;
+    }
+    bgmRender();
+    bgmStart(false).then(function (ok) { if (ok) toast('正在播放：' + t.name); });
+  }
+  /* 自备 MP3：Blob 存 IndexedDB（容量远大于 localStorage），只在本机 */
+  function bgmDb() {
+    return new Promise(function (resolve) {
+      try {
+        if (!window.indexedDB) return resolve(null);
+        var r = indexedDB.open(BGM_DB, 1);
+        r.onupgradeneeded = function () {
+          var db = r.result;
+          if (!db.objectStoreNames.contains(BGM_STORE)) db.createObjectStore(BGM_STORE, { keyPath: 'id' });
+        };
+        r.onsuccess = function () { resolve(r.result); };
+        r.onerror = function () { resolve(null); };
+        r.onblocked = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+  }
+  function bgmDbAll() {
+    return bgmDb().then(function (db) {
+      if (!db) return [];
+      return new Promise(function (resolve) {
+        try {
+          var req = db.transaction(BGM_STORE, 'readonly').objectStore(BGM_STORE).getAll();
+          req.onsuccess = function () { resolve(req.result || []); };
+          req.onerror = function () { resolve([]); };
+        } catch (e) { resolve([]); }
+      });
+    });
+  }
+  function bgmDbPut(rec) {
+    return bgmDb().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(BGM_STORE, 'readwrite');
+          tx.objectStore(BGM_STORE).put(rec);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    });
+  }
+  function bgmDbDel(id) {
+    return bgmDb().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(BGM_STORE, 'readwrite');
+          tx.objectStore(BGM_STORE).delete(id);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    });
+  }
+  function bgmLoadTracks() {
+    /* 载入曲目时统一停播：任何入口都保证“默认关闭、需点击才播放” */
+    var a0 = bgmEnsure(); if (a0) { try { a0.pause(); } catch (e) { } }
+    bgmOn = false; bgmSrcId = '';
+    bgmTracks = [{ id: 'site', name: '孤星 Lone Trail（站内）', url: './bgm.mp3', builtin: true }];
+    var pref = bgmPref();
+    bgmCurId = typeof pref.cur === 'string' ? pref.cur : 'site';
+    return bgmDbAll().then(function (recs) {
+      recs.forEach(function (r) {
+        try {
+          bgmUrls[r.id] = URL.createObjectURL(r.blob);
+          bgmTracks.push({ id: r.id, name: r.name, url: bgmUrls[r.id], builtin: false });
+        } catch (e) { }
+      });
+      if (!bgmCurTrack()) bgmCurId = 'site';
+      bgmRender();
+    });
+  }
+  function bgmAddFiles(files) {
+    var arr = Array.prototype.slice.call(files || []).filter(function (f) {
+      return /\.mp3$/i.test(f.name || '') || /mpeg/.test(f.type || '');
+    });
+    if (!arr.length) { toast('请选择 MP3 文件'); return; }
+    var done = 0, added = 0;
+    arr.forEach(function (f) {
+      var id = 'u_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      var name = String(f.name || '未命名').replace(/\.mp3$/i, '');
+      bgmDbPut({ id: id, name: name, blob: f, addedAt: Date.now() }).then(function (ok) {
+        if (ok) {
+          try {
+            bgmUrls[id] = URL.createObjectURL(f);
+            bgmTracks.push({ id: id, name: name, url: bgmUrls[id], builtin: false });
+            added++;
+          } catch (e) { }
+        }
+        if (++done === arr.length) {
+          bgmRender();
+          toast(added ? '已添加 ' + added + ' 首音乐' : '本机存储不可用，添加失败');
+        }
+      });
+    });
+  }
+  function bgmDel(id) {
+    bgmDbDel(id).then(function () {
+      if (bgmUrls[id]) { try { URL.revokeObjectURL(bgmUrls[id]); } catch (e) { } delete bgmUrls[id]; }
+      bgmTracks = bgmTracks.filter(function (t) { return t.id !== id; });
+      if (bgmCurId === id) {
+        bgmCurId = 'site';
+        var a = bgmEnsure(); if (a) { try { a.pause(); } catch (e) { } }
+        bgmSrcId = ''; bgmOn = false; bgmSave();
+      }
+      bgmRender(); toast('已删除该曲目');
     });
   }
 
@@ -2136,7 +3544,7 @@
     if (e.target.id === 'modalMask') { closeModal(); return; }
     var el = e.target.closest('[data-act]');
     if (!el) {
-      if (e.target.classList.contains('rowchk')) return;
+      if (e.target.classList.contains('rowchk') || e.target.classList.contains('achk')) return;
       var tr = e.target.closest('tr[data-id]');
       if (tr) openDrawer(tr.dataset.id, currentTab === 'audit' ? 'audit' : 'track');
       return;
@@ -2144,10 +3552,14 @@
     var act = el.dataset.act, id = el.dataset.id;
     try {
       /* 下载类操作：在用户手势内准备桌面目录，download() 会等授权完成后再写文件 */
-      if (/^(exp1|exportSel|exportAll|exportJSON|exportSnap|downloadOrig|roomDownload)$/.test(act)) prepareDownloadDir();
+      if (/^(exp1|exportSel|exportAll|exportJSON|exportSnap|downloadOrig|roomDownload|exportCsv|exportAuditCsvConfirm|exportOneAuditCsv)$/.test(act)) prepareDownloadDir();
       switch (act) {
         case 'tab': switchTab(el.dataset.tab); break;
         case 'theme': toggleTheme(); break;
+        case 'bgmToggle': toggleBgm(); break;
+        case 'bgmPick': bgmPick(id); break;
+        case 'bgmDel': bgmDel(id); break;
+        case 'bgmAdd': { var bf = $('bgmFile'); if (bf) bf.click(); break; }
         case 'toggleSecret': {
           var sec = document.getElementById(el.dataset.for);
           if (sec) {
@@ -2167,6 +3579,28 @@
         case 'open': e.stopPropagation(); openDrawer(id, currentTab === 'audit' ? 'audit' : 'track'); break;
         case 'closeDrawer': closeDrawer(); break;
         case 'viewMat': e.stopPropagation(); viewMat(el.dataset.k, Number(el.dataset.i)); break;
+        case 'pvPrev': e.stopPropagation(); viewMatAt(-1); break;
+        case 'pvNext': e.stopPropagation(); viewMatAt(1); break;
+        case 'noticeOpen': openNoticeCenter(); break;
+        case 'noticeRead': noticeMarkRead(); closeModal(); toast('已全部标为已读'); break;
+        case 'noticeJump': noticeJump(el.dataset.id); break;
+        case 'searchOpen': openSearchCenter(); break;
+        case 'searchJump': searchJump(el.dataset.kind, el.dataset.id); break;
+        case 'cmtAdd': addComment(); break;
+        case 'annImgDel': annImgDel(Number(el.dataset.i)); break;
+        case 'annMarkRead': annMarkRead(el.dataset.id); break;
+        case 'annPreview': annPreview(el.dataset.key, el.dataset.name); break;
+        case 'todoOpen': openTodoCenter(); break;
+        case 'exportCsv': exportCsv(); break;
+        case 'exportAuditCsv': exportAuditCsvOpen(); break;
+        case 'exportAuditCsvConfirm': exportAuditCsvConfirm(); break;
+        case 'exportOneAuditCsv': exportOneAuditCsv(); break;
+        case 'auditBatchAdvance': auditBatchAdvance(); break;
+        case 'auditBatchReject': auditBatchRejectOpen(); break;
+        case 'auditBatchRejectConfirm': auditBatchRejectConfirm(); break;
+        case 'filterReset': filterClear(); break;
+        case 'copyRec': copyRec(el.dataset.id); break;
+        case 'printRec': printRec(); break;
         case 'exp1': {
           e.stopPropagation();
           var rid = id || currentId;
@@ -2178,7 +3612,17 @@
         case 'exportAll': exportRecords(currentExportList()); break;
         case 'submitForm': submitForm(); break;
         case 'submitReset': resetForm(); toast('表单已重置'); break;
+        case 'checkForm': checkForm().then(function (res) {
+          toast(res.ok ? (res.warns.length ? '校验通过，但有 ' + res.warns.length + ' 项提醒' : '校验通过：材料齐全且格式合规')
+            : ('发现 ' + res.problems.length + ' 项必改问题'));
+        }); break;
+        case 'saveDraft': toast(draftWrite() ? '草稿已保存到本机' : '草稿保存失败：本机存储不可用'); break;
+        case 'useDraft': draftApply(); break;
+        case 'clearDraft': draftClear(); toast('草稿已清除'); break;
         case 'delMat': delMat(el.dataset.key, Number(el.dataset.i)); break;
+        case 'delDrawerMat': delDrawerMat(el.dataset.k, Number(el.dataset.i)); break;
+        case 'withdraw': withdrawRec(); break;
+        case 'resubmit': resubmitRec(); break;
         case 'unlock': unlock(el.dataset.target); break;
         case 'roleLogout': roleLogout(); break;
         case 'toggleStage': toggleStage(el.dataset.k); break;
@@ -2224,24 +3668,35 @@
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
-    if (t.id === 'wSelectAll') {
+    if (t.id === 'bgmFile') { bgmAddFiles(t.files); t.value = ''; }
+    else if (t.id === 'wSelectAll') {
       var rows = workFiltered();
       if (t.checked) rows.forEach(function (r) { selected.add(r.id); });
       else rows.forEach(function (r) { selected.delete(r.id); });
       renderWork();
+    } else if (t.id === 'aSelectAll') {
+      var arows = auditFiltered();
+      if (t.checked) arows.forEach(function (r) { auditSelected.add(r.id); });
+      else arows.forEach(function (r) { auditSelected.delete(r.id); });
+      renderAudit();
+    } else if (t.classList.contains('achk')) {
+      if (t.checked) auditSelected.add(t.dataset.id); else auditSelected.delete(t.dataset.id);
+      renderAudit();
     } else if (t.classList.contains('rowchk')) {
       if (t.checked) selected.add(t.dataset.id); else selected.delete(t.dataset.id);
       renderWork();
     } else if (t.classList.contains('adchck')) {
       if (t.checked) adminSelected.add(t.dataset.id); else adminSelected.delete(t.dataset.id);
       var ops = $('adminRecOps'); if (ops) ops.hidden = !adminSelected.size;
-    } else if (t.id === 'wStage' || t.id === 'wType') renderWork();
-    else if (t.id === 'hFilter') renderHistory();
-    else if (t.id === 'aFilter') renderAudit();
+    } else if (t.id === 'wStage' || t.id === 'wType') { filterSaveOne(t.id); renderWork(); }
+    else if (t.id === 'hFilter' || t.id === 'hYear') { filterSaveOne(t.id); renderHistory(); }
+    else if (t.id === 'aFilter') { filterSaveOne(t.id); renderAudit(); }
     else if (t.id === 'fType' || t.id === 'fClothing') renderFormMats();
     else if (t.dataset.mat) onMatFiles(t);
     else if (t.id === 'fBulkFile' && t.files && t.files.length) { onBulkFiles(t.files); t.value = ''; }
+    else if (t.id === 'fCameraFile' && t.files && t.files.length) { onBulkFiles(t.files); t.value = ''; }
     else if (t.id === 'drawerAddFile') onDrawerFiles(t);
+    else if (t.id === 'drawerCameraFile' && t.files && t.files.length) { onDrawerFiles(t); t.value = ''; }
     else if (t.id === 'importJsonFile' && t.files && t.files[0]) { importJSON(t.files[0]); t.value = ''; }
     else if (t.id === 'importSnapFile' && t.files && t.files[0]) { importSnapshot(t.files[0]); t.value = ''; }
     else if (t.id === 'roomFile' && t.files && t.files.length) { roomSendFiles(t.files); t.value = ''; }
@@ -2253,6 +3708,7 @@
   function scheduleFilter(id) {
     clearTimeout(filterTimer);
     filterTimer = setTimeout(function () {
+      filterSaveOne(id);
       if (id === 'wSearch') renderWork();
       else if (id === 'hSearch') renderHistory();
     }, 120);
@@ -2271,18 +3727,46 @@
     var id = e.target && e.target.id;
     if (id === 'wSearch' || id === 'hSearch') scheduleFilter(id);
     else if (id === 'fTotal') $('fTotalFmt').textContent = fmtMoney(e.target.value);
+    else if (id === 'bgmVol') bgmSetVolume(e.target.value);
   });
   document.addEventListener('keydown', function (e) {
     if (inComposition(e)) return;   // 组合中按 Esc 是「取消候选词」，不关闭弹窗
+    var modalOpen = !$('modal').hidden;
     if (e.key === 'Enter' && e.target && e.target.id === 'roomText') { e.preventDefault(); roomSend(); return; }
-    if (e.key === 'Escape') { closeModal(); closeDrawer(); }
+    if (e.key === 'Escape') { closeModal(); closeDrawer(); return; }
+    /* 图片灯箱：弹窗内左右键切换材料 */
+    if (modalOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault(); viewMatAt(e.key === 'ArrowRight' ? 1 : -1); return;
+    }
+    /* 审核快捷键：仅审核页、抽屉打开、审核员、且焦点不在输入框时生效 */
+    if (!modalOpen && !$('drawer').hidden && currentTab === 'audit' && isAuditor() && !userBusy()) {
+      var k = e.key.toLowerCase();
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        var r = state.records.find(function (x) { return x.id === currentId; });
+        if (r && Number(r.stage) < 4) {
+          confirmDialog('推进流程', '确认推进到「' + STAGES[Number(r.stage) + 1].name + '」？', function () { toggleStage(Number(r.stage) + 1); });
+        } else toast('已处于最后阶段');
+        return;
+      }
+      if (k === 'r') { e.preventDefault(); rejectOpen(); return; }
+      if (k === 'p') { e.preventDefault(); printRec(); return; }
+    }
   });
 
   /* ---------- 启动 ---------- */
   function init() {
     initFormSelects();
+    filterRestore();
     applyTheme();
     bindBulkDrop();
+    renderDraftTip();
+    var bp = bgmPref();
+    /* 每次打开都从关闭开始，必须点击才播放，不做任何自动续播 */
+    bgmOn = false;
+    bgmVol = (typeof bp.vol === 'number' && isFinite(bp.vol)) ? Math.min(1, Math.max(0, bp.vol)) : 0.35;
+    bgmRender();
+    bgmLoadTracks();
     loadDownloadDir();
     loadState();
     roomRestore();
@@ -2293,9 +3777,17 @@
     ready.then(function () {
       resetForm();
       renderAll();
-      switchTab('work');
+      var startAdmin = isAdmin();
+      workAutoFallback = !startAdmin;
+      switchTab(startAdmin ? 'work' : 'track');
       initOnlineShare();
-      adminStatus();   // 依据服务端 HttpOnly 会话恢复管理员态（每次刷新重新确认）
+      /* 依据服务端 HttpOnly 会话恢复管理员态；若本次是被权限收起而落到「我的进度」，恢复后自动回工作台 */
+      adminStatus().then(function () {
+        if (isAdmin() && workAutoFallback && currentTab === 'track') {
+          workAutoFallback = false;
+          switchTab('work');
+        }
+      });
       try {
         if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
           navigator.serviceWorker.register('./sw.js').catch(function () { });

@@ -15,6 +15,7 @@ var http = require('http');
 var fs = require('fs');
 var path = require('path');
 var urlLib = require('url');
+var zlib = require('zlib');
 
 var ROOT = __dirname;
 var DATA_DIR = path.join(ROOT, 'data');
@@ -23,7 +24,6 @@ var FILES_DIR = path.join(DATA_DIR, 'files');   // 材料文件本体（跨设�
 var PORT = Number(process.env.PORT) || 3000;
 var MAX_BODY = 48 * 1024 * 1024;                // 请求体上限（世界公屏视频以 base64 传输）
 var MAX_FILE = 32 * 1024 * 1024;                // 单份原始字节上限
-var TOMB_TTL = 120 * 24 * 3600 * 1000;
 var KEY_RE = /^[A-Za-z0-9_-]{1,80}$/;
 /* /api/file 允许回传的展示型媒体类型；其余一律按二进制下载，避免内联脚本风险 */
 var ALLOW_MIME = /^(image\/(png|jpeg|jpg|gif|webp|bmp|avif)|video\/(mp4|webm|ogg|quicktime|x-matroska)|audio\/(mpeg|mp4|ogg|wav)|application\/(pdf|octet-stream|zip))$/i;
@@ -34,7 +34,6 @@ var crypto = require('crypto');
 var FEEDBACK_FILE = path.join(DATA_DIR, 'feedbacks.json');
 var ROOMS_FILE = path.join(DATA_DIR, 'rooms.json');
 var WORLD_FILE = path.join(DATA_DIR, 'world.json');   // 世界公屏：全局唯一公共频道
-var WORLD_MSG_MAX = 300;                              // 公屏保留的最新消息数
 /* 行事历：独立数据文件 + 独立附件目录，绝不读写 state.json / data/files/，
  * 与报销单据、公告、墓碑等数据完全隔离，双方互不影响。
  * 审核密钥只保存 SHA-256 摘要，明文不写入任何网页文件。 */
@@ -43,7 +42,6 @@ var CAL_FILES_DIR = path.join(DATA_DIR, 'calendar-files');
 var CAL_HASH = '2a3a51b2033e772999d6993454029f24462b9b01777d443998707c9b3fb664d8';
 var CAL_KEY_RE = /^cal[A-Za-z0-9_-]{1,68}$/;
 var CAL_FILE_MAX = 15 * 1024 * 1024;                  // 行事历单份附件 15 MB
-var CAL_ITEM_MAX = 2000;
 var SERVICE_HASH = '1de3c76bbeaa58c760fd07f1e9e48d4ca3d8e05a769a5b8984e591010a51e22d';
 /* 管理员：名称与密钥只保存 SHA-256 摘要，明文不落任何网页文件、不下发浏览器。
  * 登录成功后签发 HttpOnly 会话 Cookie（令牌仅存服务端内存、仅当前浏览器有效），
@@ -51,10 +49,19 @@ var SERVICE_HASH = '1de3c76bbeaa58c760fd07f1e9e48d4ca3d8e05a769a5b8984e591010a51
 var ADMIN_NAME = '雷德';
 var ADMIN_NAME_HASH = 'd05eca3800a03075a54d59b00a8b481832f8122b29183fce3ca8e69ff0f7388e';
 var ADMIN_KEY_HASH = 'ccfbed4b0e947875087c408415a7bd606647f3aab32720ab7c1309eaac8c49b3';
+/* 报销端统一密钥摘要（与前端 app.js 的 KEY_HASH.admin / KEY_HASH.audit 一致）。
+ * 报销端审核 / 全部历史 / 删除项目共用这一把密钥，旧「社畜」密钥已废弃、不再认可。
+ * 用该密钥解锁本机最高管理时，可换发同一管理员会话，使行事历审核 / 客服 / 公屏管理等
+ * 仅认服务端会话的功能一并放行——一次解锁即可使用全部功能。 */
+var ROLE_ADMIN_HASH = 'e2cc1194785e6353b454b81a6c5fe21957fe080c7c9048703831c3201137cf77';
 var ADMIN_COOKIE = 'cy_admin';
 var ADMIN_TTL = 12 * 3600 * 1000;              // 会话有效期 12 小时
-var ADMIN_TOMB_MAX = 1000;                     // 公屏删除墓碑保留上限
 var adminTokens = Object.create(null);
+/* 管理员登录防爆破：同一来源 IP 在窗口期内失败次数达到上限后暂时拒绝。
+ * 只统计「密码/密钥不正确」，登录成功即清零；正常管理员不受影响。 */
+var ADMIN_FAIL_MAX = 12;
+var ADMIN_FAIL_WINDOW = 15 * 60 * 1000;
+var adminFails = Object.create(null);          // ip -> { count, first }
 /* ---------- 学生会行事历配套材料（第三个独立数据域） ----------
  * 与 state.json 报销数据、calendar.json 行事历审批项目、world.json 公屏全部隔离。
  * 上传采用分片追加 + 原样落盘：服务端不重新压缩、不改写任何一个字节，
@@ -67,16 +74,7 @@ var CAL_MAT_KEY_RE = /^cm[A-Za-z0-9_-]{1,68}$/;
 var CAL_MAT_UP_RE = /^up[A-Za-z0-9_-]{1,68}$/;
 var CAL_MAT_PART_MAX = 1024 * 1024;              // 单分片原始字节 1 MB（base64 后约 1.33 MB）
 var CAL_MAT_FILE_MAX = 300 * 1024 * 1024;        // 单个文件上限 300 MB
-var CAL_MAT_ITEM_MAX = 2000;
 var PERMANENT_ROOM = '0000';
-var ROOM_TTL = 6 * 3600 * 1000;      // 6 小时无活动自动释放号码
-var ROOM_MSG_MAX = 200;               // 每个房间保留的最新消息数
-var DEMO_REC_IDS = {
-  R20261028001: 1, R20261101002: 1, R20261102003: 1,
-  R20261103004: 1, R20261104005: 1, R20261105006: 1
-};
-function isDemoRecId(id) { return !!DEMO_REC_IDS[String(id)]; }
-function isDemoAnnId(id) { return /^A_DEMO_/.test(String(id)); }
 
 var MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -148,19 +146,19 @@ function mergeList(serverList, incomingList, key, tombs) {
 }
 
 function mergeState(server, body) {
-  var tombs = {}, cut = Date.now() - TOMB_TTL;
-  Object.keys(server.tombs).forEach(function (k) { if (num(server.tombs[k]) >= cut) tombs[k] = num(server.tombs[k]); });
+  /* 数据保留原则：记录与墓碑均不按时间自动淘汰，只有人工显式删除才移除。
+   * 墓碑一旦生成即长期保留，确保已删记录不会被旧设备回灌"复活"。 */
+  var tombs = {};
+  Object.keys(server.tombs).forEach(function (k) { tombs[k] = num(server.tombs[k]); });
   Object.keys(body.tombs || {}).forEach(function (k) {
     var t = num(body.tombs[k]);
-    if (t >= cut && t > num(tombs[k])) tombs[k] = t;
+    if (t > num(tombs[k])) tombs[k] = t;
   });
   return {
     rev: server.rev + 1,
-    /* 演示数据不再进入共享库：服务端也做一次兜底过滤，避免旧设备回灌 */
-    records: mergeList(server.records, body.records, 'id', tombs)
-      .filter(function (r) { return !isDemoRecId(r && r.id); }),
-    announcements: mergeList(server.announcements, body.announcements, '_id', tombs)
-      .filter(function (a) { return !isDemoAnnId(a && a._id); }),
+    /* 不再按演示 ID 自动过滤：任何已入库数据都只能由人工删除 */
+    records: mergeList(server.records, body.records, 'id', tombs),
+    announcements: mergeList(server.announcements, body.announcements, '_id', tombs),
     tombs: tombs,
     updatedAt: Date.now()
   };
@@ -177,6 +175,8 @@ function json(res, code, obj, extra) {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
   };
   if (extra) Object.keys(extra).forEach(function (k) { head[k] = extra[k]; });
+  head['X-Content-Type-Options'] = head['X-Content-Type-Options'] || 'nosniff';
+  head['Referrer-Policy'] = head['Referrer-Policy'] || 'strict-origin-when-cross-origin';
   res.writeHead(code, head);
   res.end(buf);
 }
@@ -184,6 +184,29 @@ function json(res, code, obj, extra) {
 /* ---------- 管理员会话：名称 + 密钥双摘要校验，令牌不落盘 ---------- */
 function sha256hex(s) {
   return crypto.createHash('sha256').update(String(s == null ? '' : s), 'utf8').digest('hex');
+}
+/* 常量时间比较 SHA-256 摘要，避免逐字节比较带来的计时侧信道。 */
+function hashEqual(input, expectHex) {
+  var a = Buffer.from(sha256hex(input), 'hex');
+  var b = Buffer.from(String(expectHex || ''), 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+/* 真实客户端 IP：优先取反向代理写入的 X-Forwarded-For 第一个地址，否则取直连地址。 */
+function clientKey(req) {
+  var xff = String((req && req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim();
+  return xff || (req && req.socket && req.socket.remoteAddress) || 'unknown';
+}
+function adminBlocked(req) {
+  var rec = adminFails[clientKey(req)];
+  if (!rec) return false;
+  if (Date.now() - rec.first > ADMIN_FAIL_WINDOW) { delete adminFails[clientKey(req)]; return false; }
+  return rec.count >= ADMIN_FAIL_MAX;
+}
+function adminMarkFail(req) {
+  var k = clientKey(req), rec = adminFails[k], now = Date.now();
+  if (!rec || now - rec.first > ADMIN_FAIL_WINDOW) rec = adminFails[k] = { count: 0, first: now };
+  rec.count++;
+  Object.keys(adminFails).forEach(function (ip) { if (now - adminFails[ip].first > ADMIN_FAIL_WINDOW) delete adminFails[ip]; });
 }
 function cookieMap(req) {
   var out = {}, raw = String((req && req.headers && req.headers.cookie) || '');
@@ -202,6 +225,18 @@ function adminOk(req) {
   if (!exp || exp <= Date.now()) { delete adminTokens[t]; return false; }
   return true;
 }
+/* 签发管理员会话 Cookie（管理员登录与最高管理密钥换票共用） */
+function issueAdmin(res, name) {
+  var token = crypto.randomBytes(24).toString('hex');
+  var now = Date.now();
+  /* 顺带清理已过期令牌，避免长期运行时内存只增不减。 */
+  Object.keys(adminTokens).forEach(function (t) { if (adminTokens[t] <= now) delete adminTokens[t]; });
+  adminTokens[token] = Date.now() + ADMIN_TTL;
+  return json(res, 200, { ok: true, admin: true, name: name }, {
+    'Set-Cookie': ADMIN_COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
+      Math.floor(ADMIN_TTL / 1000)
+  });
+}
 function handleAdmin(body, res, req) {
   var action = String((body && body.action) || '');
   if (action === 'status') {
@@ -216,18 +251,28 @@ function handleAdmin(body, res, req) {
     });
   }
   if (action === 'login') {
+    if (adminBlocked(req)) return json(res, 429, { ok: false, msg: '尝试次数过多，请 15 分钟后再试' });
     var n = String((body && body.name) || '').trim();
     var k = String((body && body.key) || '').trim();
     /* 名称与密钥必须同时正确；不区分哪一项出错，避免账号枚举。 */
-    if (sha256hex(n) !== ADMIN_NAME_HASH || sha256hex(k) !== ADMIN_KEY_HASH) {
+    if (!hashEqual(n, ADMIN_NAME_HASH) || !hashEqual(k, ADMIN_KEY_HASH)) {
+      adminMarkFail(req);
       return json(res, 403, { ok: false, msg: '管理员名称或密钥不正确' });
     }
-    var token = crypto.randomBytes(24).toString('hex');
-    adminTokens[token] = Date.now() + ADMIN_TTL;
-    return json(res, 200, { ok: true, admin: true, name: ADMIN_NAME }, {
-      'Set-Cookie': ADMIN_COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
-        Math.floor(ADMIN_TTL / 1000)
-    });
+    delete adminFails[clientKey(req)];
+    return issueAdmin(res, ADMIN_NAME);
+  }
+  /* 本机最高管理密钥换发管理员会话：与管理员登录等价，但只需一把最高管理密钥。
+   * 用于「最高管理一次解锁、全部功能可用」（行事历审核 / 客服 / 公屏管理等）。 */
+  if (action === 'loginWithRoleKey') {
+    if (adminBlocked(req)) return json(res, 429, { ok: false, msg: '尝试次数过多，请 15 分钟后再试' });
+    var rk = String((body && body.key) || '').trim();
+    if (!hashEqual(rk, ROLE_ADMIN_HASH)) {
+      adminMarkFail(req);
+      return json(res, 403, { ok: false, msg: '最高管理密钥不正确' });
+    }
+    delete adminFails[clientKey(req)];
+    return issueAdmin(res, '最高管理');
   }
   return json(res, 400, { ok: false, msg: '未知操作' });
 }
@@ -287,7 +332,7 @@ function handleFeedback(body, res, req) {
       at: Date.now(), status: 'open'
     };
     items.push(item);
-    if (items.length > 500) items = items.slice(-500);
+    /* 数据保留原则：反馈不按条数自动淘汰，仅人工删除可移除 */
     try { writeJson(FEEDBACK_FILE, { items: items }); }
     catch (e) { return json(res, 500, { ok: false, msg: '反馈写入失败' }); }
     return json(res, 200, { ok: true, item: item });
@@ -310,14 +355,10 @@ function roomMap() {
   var j = readJson(ROOMS_FILE, { rooms: {} });
   return (j && j.rooms && typeof j.rooms === 'object') ? j.rooms : {};
 }
-/* 0000 为长期房间，始终存在且不参与号池；其余房间超时自动回池 */
+/* 0000 为长期房间，始终存在且不参与号池。
+ * 数据保留原则：房间不再按空闲时间自动回收，仅会议发起人人工关闭（close）才释放。 */
 function sweepRooms(rooms) {
   var now = Date.now(), changed = false;
-  Object.keys(rooms).forEach(function (no) {
-    if (no === PERMANENT_ROOM) return;
-    var r = rooms[no];
-    if (!r || !r.no || now - (num(r.lastAt) || 0) > ROOM_TTL) { delete rooms[no]; changed = true; }
-  });
   if (!rooms[PERMANENT_ROOM]) {
     rooms[PERMANENT_ROOM] = {
       no: PERMANENT_ROOM, owner: '', permanent: true,
@@ -402,7 +443,7 @@ function handleRoom(body, res) {
         if (!m.text.trim()) return json(res, 400, { ok: false, msg: '消息不能为空' });
       }
       r.seq = m.seq; r.lastAt = now;
-      r.messages = (r.messages || []).concat([m]).slice(-ROOM_MSG_MAX);
+      r.messages = (r.messages || []).concat([m]);
       writeJson(ROOMS_FILE, { rooms: rooms });
       return json(res, 200, { ok: true, message: m });
     }
@@ -459,11 +500,7 @@ function handleWorld(body, res, req) {
     d.seq += 1;                                   // 删除事件推进全局时钟
     hit.forEach(function (m) { d.tombs[String(num(m.seq))] = d.seq; });
     d.messages = d.messages.filter(function (m) { return !set[num(m && m.seq)]; });
-    var tk = Object.keys(d.tombs);
-    if (tk.length > ADMIN_TOMB_MAX) {
-      tk.sort(function (a, b) { return num(d.tombs[a]) - num(d.tombs[b]); });
-      tk.slice(0, tk.length - ADMIN_TOMB_MAX).forEach(function (k) { delete d.tombs[k]; });
-    }
+    /* 数据保留原则：删除墓碑不再按数量淘汰，长期保留以确保各端同步删除状态 */
     try { writeJson(WORLD_FILE, d); }
     catch (e) { return json(res, 500, { ok: false, msg: '删除写入失败' }); }
     /* 仅清理不再被任何消息引用的公屏附件本体，绝不触碰报销材料与行事历附件 */
@@ -502,7 +539,7 @@ function handleWorld(body, res, req) {
       if (body && body.text) m.text = String(body.text).slice(0, 2000);
     }
     d.seq = m.seq;
-    d.messages = d.messages.concat([m]).slice(-WORLD_MSG_MAX);
+    d.messages = d.messages.concat([m]);
     try { writeJson(WORLD_FILE, d); }
     catch (e) { return json(res, 500, { ok: false, msg: '消息写入失败' }); }
     return json(res, 200, { ok: true, message: m });
@@ -548,19 +585,41 @@ function crcUpdate(crc, buf) {
   return crc >>> 0;
 }
 function crcBuf(buf) { return (crcUpdate(0xFFFFFFFF, buf) ^ 0xFFFFFFFF) >>> 0; }
+/* 合法 DOS 时间戳：2020-01-01 00:00:00。
+ * 旧实现未写 time/date 字段（全 0），即 1980-00-00 —— 月/日非法，违反 APPNOTE，
+ * 导致 Windows 资源管理器 / WinRAR 严格模式 / 手机解压判定「压缩包损坏、打不开」。 */
+var ZIP_DOS_TIME = 0;                          // 00:00:00
+var ZIP_DOS_DATE = (40 << 9) | (1 << 5) | 1;   // 2020-01-01
+function zipIsDir(name) { return /\/$/.test(String(name || '')); }
 function zipLocalHead(nameBuf, crc, size) {
   var b = Buffer.alloc(30 + nameBuf.length);
-  b.writeUInt32LE(0x04034b50, 0); b.writeUInt16LE(20, 4); b.writeUInt16LE(0x0800, 6);
+  b.writeUInt32LE(0x04034b50, 0);
+  b.writeUInt16LE(20, 4);            // version needed
+  b.writeUInt16LE(0x0800, 6);        // flags: UTF-8 文件名
+  b.writeUInt16LE(0, 8);             // method: 0 = store
+  b.writeUInt16LE(ZIP_DOS_TIME, 10); // mod time（合法值）
+  b.writeUInt16LE(ZIP_DOS_DATE, 12); // mod date（合法值）
   b.writeUInt32LE(crc >>> 0, 14); b.writeUInt32LE(size >>> 0, 18); b.writeUInt32LE(size >>> 0, 22);
-  b.writeUInt16LE(nameBuf.length, 26); nameBuf.copy(b, 30);
+  b.writeUInt16LE(nameBuf.length, 26); b.writeUInt16LE(0, 28); nameBuf.copy(b, 30);
   return b;
 }
 function zipCentralHead(nameBuf, crc, size, offset) {
   var b = Buffer.alloc(46 + nameBuf.length);
-  b.writeUInt32LE(0x02014b50, 0); b.writeUInt16LE(20, 4); b.writeUInt16LE(20, 6);
-  b.writeUInt16LE(0x0800, 8);
+  var isDir = zipIsDir(nameBuf.toString('utf8'));
+  b.writeUInt32LE(0x02014b50, 0);
+  b.writeUInt16LE(20, 4);            // version made by
+  b.writeUInt16LE(20, 6);            // version needed
+  b.writeUInt16LE(0x0800, 8);        // flags: UTF-8 文件名
+  b.writeUInt16LE(0, 10);            // method: 0 = store
+  b.writeUInt16LE(ZIP_DOS_TIME, 12); // mod time（合法值）
+  b.writeUInt16LE(ZIP_DOS_DATE, 14); // mod date（合法值）
   b.writeUInt32LE(crc >>> 0, 16); b.writeUInt32LE(size >>> 0, 20); b.writeUInt32LE(size >>> 0, 24);
   b.writeUInt16LE(nameBuf.length, 28);
+  b.writeUInt16LE(0, 30);            // extra len
+  b.writeUInt16LE(0, 32);            // comment len
+  b.writeUInt16LE(0, 34);            // disk number start
+  b.writeUInt16LE(0, 36);            // internal attrs
+  b.writeUInt32LE(isDir ? 0x41ED0010 : 0x81A40000, 38); // 外部属性：目录 0755+DIR / 文件 0644
   b.writeUInt32LE(offset >>> 0, 42); nameBuf.copy(b, 46);
   return b;
 }
@@ -593,38 +652,29 @@ function calMatStamp(t) {
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 
-/* 学期末批量导出：先在预检阶段逐份重算 CRC 与 SHA-256，
- * 全部与上传时记录一致才开始写 ZIP，绝不产出残缺包。 */
-/* 学期末批量导出：各类别的文件分别打包 / 分别归档。
- * category 为空 → 一个总 ZIP，内部按「人员名单 / 活动照片 / 策划案 / 其他」分文件夹；
- * category 指定 → 只导出该类别的一个 ZIP（四个类别可各自单独导出）。
+/* 学期末批量导出：仅导出材料本体（图片/文件），按「提交部门（项目）」分组，部门内再按四类分别归档。
+ * dept 为空 → 一个总 ZIP，顶层按部门分文件夹，部门内按「人员名单 / 活动照片 / 策划案 / 其他」分文件夹；
+ * dept 指定 → 只导出该部门的一个 ZIP（各部门可单独导出）。
+ * ZIP 内不附带任何清单 / 说明文本文件，只保留分类文件夹与上传的原始文件。
  * 预检阶段逐份重算 CRC 与 SHA-256，全部与上传时一致才开始写 ZIP，绝不产出残缺包。 */
-async function calMatExport(res, items, category) {
-  var want = String(category || '');
-  var cat = want ? SPEC.catOf(want) : null;
-  if (want && !cat) return json(res, 400, { ok: false, msg: '未知的导出类别' });
-  var picked = cat ? items.filter(function (it) { return SPEC.catKey(it) === cat.key; }) : items.slice();
+async function calMatExport(res, items, dept) {
+  var wantDept = String(dept || '').trim();
+  var picked = wantDept
+    ? items.filter(function (it) { return (String(it.dept || '').trim() || '未填写') === wantDept; })
+    : items.slice();
   if (!picked.length) {
     return json(res, 409, {
       ok: false,
-      msg: cat ? '「' + cat.label + '」暂无已收集的文件，无法导出' : '暂无已收集的配套材料，无法导出'
+      msg: wantDept ? ('「' + wantDept + '」暂无已收集的材料，无法导出') : '暂无已收集的配套材料，无法导出'
     });
   }
-  var root = cat ? (cat.label + '_学期末导出/') : '行事历配套材料_学期末导出/';
-  var entries = [], dirs = {}, lines = [], bad = [], counts = {}, folderNo = 0;
+  var root = wantDept ? (calMatSafe(wantDept, 30) + '_配套材料_学期末导出/') : '行事历配套材料_学期末导出/';
+  var entries = [], dirs = {}, bad = [], folderNo = 0;
   dirs[root] = 1;
-  lines.push('宸阳书院PRTS · 学生会行事历配套材料 · 学期末批量导出');
-  lines.push('导出时间：' + calMatStamp(Date.now()) + '    共 ' + picked.length + ' 份文件' +
-    (cat ? '（仅「' + cat.label + '」类别）' : '（按四个类别分别归档）'));
-  lines.push('说明：下列文件均为负责人上传时的原始字节，未经重新压缩或改写。');
-  lines.push('规范：' + SPEC.describe());
-  lines.push('');
-  lines.push('────────────────────────────────────────────');
 
   for (var i = 0; i < picked.length; i++) {
     var it = picked[i] || {}, key = String(it.key || '');
     var label = SPEC.exportName(it);
-    counts[label] = (counts[label] || 0) + 1;
     if (!CAL_MAT_KEY_RE.test(key)) { bad.push('第 ' + (i + 1) + ' 份记录的文件标识不合法'); continue; }
     var file = calMatFilePath(key), st;
     try { st = fs.statSync(file); }
@@ -648,51 +698,26 @@ async function calMatExport(res, items, category) {
     }
     folderNo++;
     var idx = folderNo < 10 ? '0' + folderNo : String(folderNo);
-    var legacy = !SPEC.catOf(it.category);
-    var bucket = (cat && !legacy) ? root : root + (cat ? '历史总包/' : label + '/');
-    if (!dirs[bucket]) {
-      dirs[bucket] = 1;
-      entries.push({ name: bucket, data: Buffer.alloc(0), size: 0, crc: 0 });
-    }
-    var dept = String(it.dept || '').trim();
-    var folder = bucket + idx + '_' + (dept ? calMatSafe(dept, 24) + '_' : '') +
-      calMatSafe(it.from || '未登记', 32) + '_' + calMatSafe(it.id || key, 24) + '/';
+    var deptSafe = calMatSafe(String(it.dept || '').trim() || '未填写', 24);
+    var catFolder = label + '/';
+    var deptFolder = wantDept ? '' : (root + deptSafe + '/');
+    if (deptFolder && !dirs[deptFolder]) { dirs[deptFolder] = 1; entries.push({ name: deptFolder, data: Buffer.alloc(0), size: 0, crc: 0 }); }
+    var bucket = (wantDept ? root : deptFolder) + catFolder;
+    if (!dirs[bucket]) { dirs[bucket] = 1; entries.push({ name: bucket, data: Buffer.alloc(0), size: 0, crc: 0 }); }
+    var folder = bucket + idx + '_' + calMatSafe(it.from || '未登记', 32) + '_' + calMatSafe(it.id || key, 24) + '/';
     var outName = folder + calMatSafe(it.name || '材料', 120);
     entries.push({ name: folder, data: Buffer.alloc(0), size: 0, crc: 0 });
     entries.push({ name: outName, file: file, size: st.size, crc: crc });
-    lines.push(idx + '. 类别：' + label + (it.planType ? '（' + it.planType + '）' : ''));
-    lines.push('   提交人：' + (it.from || '未登记') + '    提交部门：' + (dept || '未填写'));
-    lines.push('   原文件名：' + (it.name || ''));
-    lines.push('   大小：' + st.size + ' 字节    SHA-256：' + sha);
-    lines.push('   上传时间：' + calMatStamp(it.createdAt));
-    lines.push('   导出位置：' + outName);
-    lines.push('');
   }
   if (bad.length) {
     return json(res, 409, { ok: false, msg: '导出已中止（避免产出不完整压缩包）：' + bad.slice(0, 5).join('；') });
   }
-  var countLine = Object.keys(counts).map(function (k) { return k + ' ' + counts[k] + ' 份'; }).join('　');
-  lines.push('类别统计：' + countLine);
-  var manifest = Buffer.from(lines.join('\r\n'), 'utf8');
-  var readme = Buffer.from([
-    '学生会行事历配套材料 · 四类分开提交规范', '',
-    SPEC.describe(), '',
-    '本导出包内：',
-    cat ? '　仅包含「' + cat.label + '」一个类别的文件。'
-      : '　顶层按「人员名单 / 活动照片 / 策划案 / 其他」分成独立文件夹，各类别的文件分别归档。',
-    '　每个类别下再按「序号_提交部门_提交人」分文件夹（未填部门时为「序号_提交人」）。',
-    '　旧版（v15）上传的总压缩包归入「历史总包」，同样保留原始字节。',
-    '　每份文件都是负责人上传时的原始字节，可直接打开；清单中附有 SHA-256 供核对。',
-    '需要某一类别单独的压缩包时，可在审核端点击对应类别的导出按钮。',
-    '本数据域与报销单据、行事历审批项目完全独立，互不影响。'
-  ].join('\r\n'), 'utf8');
-  var all = [{ name: root, data: Buffer.alloc(0), size: 0, crc: 0 },
-    { name: root + '导出清单.txt', data: manifest, size: manifest.length, crc: crcBuf(manifest) },
-    { name: root + '提交规范说明.txt', data: readme, size: readme.length, crc: crcBuf(readme) }].concat(entries);
+  // 仅导出材料本体（图片/文件），按「部门 → 四类」分文件夹；不附带任何清单/说明文本。
+  var all = [{ name: root, data: Buffer.alloc(0), size: 0, crc: 0 }].concat(entries);
 
   var d = new Date(), mm = d.getMonth() + 1, dd = d.getDate();
   var stamp = '' + d.getFullYear() + (mm < 10 ? '0' + mm : mm) + (dd < 10 ? '0' + dd : dd);
-  var fname = (cat ? cat.label : '行事历配套材料') + '_学期末_' + stamp + '_' + picked.length + '份.zip';
+  var fname = (wantDept ? calMatSafe(wantDept, 30) + '_配套材料' : '行事历配套材料') + '_学期末_' + stamp + '_' + picked.length + '份.zip';
   res.writeHead(200, {
     'Content-Type': 'application/zip',
     'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(fname),
@@ -794,7 +819,7 @@ function handleCalendarMaterial(body, res, req) {
       createdAt: now
     };
     d.items.push(item);
-    if (d.items.length > CAL_MAT_ITEM_MAX) d.items = d.items.slice(-CAL_MAT_ITEM_MAX);
+    /* 数据保留原则：配套材料不按条数自动淘汰，仅人工删除可移除 */
     d.rev += 1;
     try { writeJson(CAL_MAT_FILE, d); }
     catch (e) { return json(res, 500, { ok: false, msg: '汇总数据写入失败' }); }
@@ -833,7 +858,7 @@ function handleCalendarMaterial(body, res, req) {
   }
   if (action === 'exportAll') {
     if (!calMatAllowed(req, body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
-    return calMatExport(res, calMatData().items, String((body && body.category) || ''));
+    return calMatExport(res, calMatData().items, String((body && body.dept) || ''));
   }
   return json(res, 400, { ok: false, msg: '未知配套材料操作' });
 }
@@ -896,7 +921,7 @@ function handleCalendar(body, res, req) {
       createdAt: now, updatedAt: now, decidedAt: 0
     };
     d.items.push(item);
-    if (d.items.length > CAL_ITEM_MAX) d.items = d.items.slice(-CAL_ITEM_MAX);
+    /* 数据保留原则：行事历项目不按条数自动淘汰，仅人工删除可移除 */
     d.rev += 1;
     try { writeJson(CAL_FILE, d); }
     catch (e) { return json(res, 500, { ok: false, msg: '行事历写入失败' }); }
@@ -918,6 +943,32 @@ function handleCalendar(body, res, req) {
     try { writeJson(CAL_FILE, d); }
     catch (e) { return json(res, 500, { ok: false, msg: '审核结果写入失败' }); }
     return json(res, 200, { ok: true, rev: d.rev, item: it });
+  }
+  /* 批量审核：对一组「待受理」项目统一通过或驳回，复用与单条相同的规则与留痕。
+   * 单条 decide 保持原样，批量接口单独校验 ids（上限 200）与统一理由。 */
+  if (action === 'batchDecide') {
+    if (!adminOk(req) && !calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
+    var bids = Array.isArray(body && body.ids) ? body.ids.map(String) : [];
+    if (!bids.length) return json(res, 400, { ok: false, msg: '未指定要审核的项目' });
+    if (bids.length > 200) return json(res, 400, { ok: false, msg: '单次最多审核 200 项' });
+    var bdec = String((body && body.decision) || '');
+    if (bdec !== 'approve' && bdec !== 'reject') return json(res, 400, { ok: false, msg: '未知审核操作' });
+    var brr = String((body && body.reason) || '').trim().slice(0, 500);
+    if (bdec === 'reject' && !brr) return json(res, 400, { ok: false, msg: '驳回必须填写理由' });
+    var changed = 0, skipped = 0;
+    for (var bi = 0; bi < bids.length; bi++) {
+      var bit = calFind(d, bids[bi]);
+      if (!bit || bit.status !== 'pending') { skipped++; continue; }
+      bit.status = bdec === 'approve' ? 'approved' : 'rejected';
+      bit.rejectReason = bdec === 'reject' ? brr : '';
+      bit.decidedAt = now; bit.updatedAt = now;
+      changed++;
+    }
+    if (!changed) return json(res, 409, { ok: false, msg: '所选项目均不可审核（仅待受理项目可审核）' });
+    d.rev += 1;
+    try { writeJson(CAL_FILE, d); }
+    catch (e) { return json(res, 500, { ok: false, msg: '批量审核写入失败' }); }
+    return json(res, 200, { ok: true, rev: d.rev, changed: changed, skipped: skipped });
   }
   if (action === 'remove') {
     if (!adminOk(req) && !calOk(body && body.key)) return json(res, 403, { ok: false, msg: '行事历审核密钥不正确' });
@@ -944,7 +995,15 @@ function handleCalendar(body, res, req) {
   return json(res, 400, { ok: false, msg: '未知行事历操作' });
 }
 
-function serveStatic(pathname, res) {
+/* ---------- 静态资源：gzip 压缩缓存 + ETag 协商缓存 ----------
+ * 文本类资源（HTML/JS/CSS/JSON/SVG/webmanifest）≥1 KB 时按 Accept-Encoding 返回 gzip，
+ * 首次打开可省约 70% 流量；压缩结果按「文件 + ETag」缓存在进程内，只压一次。
+ * 所有静态响应带 ETag，浏览器再次打开时带 If-None-Match，未变化则返回 304 空响应。 */
+var GZIP_MIN = 1024;
+var GZIP_TYPES = /^(text\/|application\/(javascript|json|manifest|xml))/i;
+var gzCache = Object.create(null);             // file -> { etag, gz }
+
+function serveStatic(pathname, res, req) {
   var rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   var norm = rel.replace(/\\/g, '/');
   if (/^data\//.test(norm) || /(^|\/)\./.test(norm) || norm.indexOf('node_modules') >= 0) {
@@ -952,14 +1011,40 @@ function serveStatic(pathname, res) {
   }
   var file = path.resolve(ROOT, rel);
   if (file !== ROOT && file.indexOf(ROOT + path.sep) !== 0) return text(res, 403, '禁止访问');
-  fs.readFile(file, function (err, buf) {
-    if (err) return text(res, 404, '文件不存在：' + pathname);
-    res.writeHead(200, {
-      'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-      'Content-Length': buf.length,
-      'Cache-Control': 'no-cache'
+  fs.stat(file, function (serr, st) {
+    if (serr || !st.isFile()) return text(res, 404, '文件不存在：' + pathname);
+    fs.readFile(file, function (err, buf) {
+      if (err) return text(res, 404, '文件不存在：' + pathname);
+      var ctype = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+      var etag = 'W/"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
+      var head = {
+        'Content-Type': ctype,
+        'Cache-Control': 'no-cache',
+        'ETag': etag,
+        'Vary': 'Accept-Encoding',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin'
+      };
+      var inm = String((req && req.headers && req.headers['if-none-match']) || '');
+      if (inm && inm.split(/\s*,\s*/).indexOf(etag) >= 0) {
+        res.writeHead(304, head);
+        return res.end();
+      }
+      var wantGz = /\bgzip\b/.test(String((req && req.headers && req.headers['accept-encoding']) || ''));
+      if (wantGz && buf.length >= GZIP_MIN && GZIP_TYPES.test(ctype)) {
+        var c = gzCache[file];
+        if (!c || c.etag !== etag) {
+          c = gzCache[file] = { etag: etag, gz: zlib.gzipSync(buf, { level: 6 }) };
+        }
+        head['Content-Encoding'] = 'gzip';
+        head['Content-Length'] = c.gz.length;
+        res.writeHead(200, head);
+        return res.end(req.method === 'HEAD' ? undefined : c.gz);
+      }
+      head['Content-Length'] = buf.length;
+      res.writeHead(200, head);
+      res.end(req.method === 'HEAD' ? undefined : buf);
     });
-    res.end(buf);
   });
 }
 
@@ -1123,6 +1208,13 @@ var server = http.createServer(function (req, res) {
     }
     if (pathname === '/api/state' && req.method === 'GET') {
       var s = readState();
+      /* 轻量轮询：客户端带上自己已有的 rev，若服务端未变化只回 {unchanged:true}，
+       * 不再每次把整份单据/公告重复传一遍，显著省流量、省电。不带 rev 时行为不变。 */
+      var qrev = null;
+      try { qrev = urlLib.parse(req.url, true).query.rev; } catch (e2) { qrev = null; }
+      if (qrev !== undefined && qrev !== null && qrev !== '' && Number(qrev) === s.rev) {
+        return json(res, 200, { ok: true, rev: s.rev, unchanged: true });
+      }
       return json(res, 200, { ok: true, rev: s.rev, records: s.records, announcements: s.announcements, tombs: s.tombs, updatedAt: s.updatedAt });
     }
     if (pathname === '/api/state' && req.method === 'POST') {
@@ -1144,7 +1236,7 @@ var server = http.createServer(function (req, res) {
   }
 
   if (req.method !== 'GET' && req.method !== 'HEAD') return text(res, 405, 'Method Not Allowed');
-  serveStatic(pathname, res);
+  serveStatic(pathname, res, req);
 });
 
 server.listen(PORT, '0.0.0.0', function () {
