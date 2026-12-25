@@ -1,6 +1,6 @@
 /* ============================================================
  * 界面外观 · HEAVY INDUSTRY ARCHIVE
- * 内置 3 张重工科幻原画 + 空白背景 + 用户自行导入的本地壁纸。
+ * 内置 3 张重工科幻原画 + 22 张旧版原档壁纸 + 空白背景 + 用户自行导入的本地壁纸。
  * 隐私边界：偏好与自定义图片只存本机（localStorage / IndexedDB），
  * 本模块不发起任何网络请求，不接触业务数据，不参与多端同步与导出。
  * ============================================================ */
@@ -10,7 +10,30 @@
   var BUILTIN = [
     { file: './art/ef-01.webp', name: '熔炉总成', tag: 'TALOS // 01' },
     { file: './art/ef-02.webp', name: '霜原物流线', tag: 'TALOS // 02' },
-    { file: './art/ef-03.webp', name: '液压舵机', tag: 'TALOS // 03' }
+    { file: './art/ef-03.webp', name: '液压舵机', tag: 'TALOS // 03' },
+    /* v43 · 旧版 22 张原档壁纸原样并入；追加在现有索引之后，不改变已有 3 张的编号与默认选择 */
+    { file: './art/ak-01.jpg',  name: '作战记录 · 01', tag: 'EXUSIAI' },
+    { file: './art/ak-02.jpg',  name: '田间档案 · 02', tag: 'SHU' },
+    { file: './art/ak-03.jpg',  name: '干员档案 · 03', tag: 'LAPPLAND' },
+    { file: './art/ak-04.webp', name: '炎国记事 · 04', tag: 'SUI' },
+    { file: './art/ak-05.jpg',  name: '午后合同 · 05', tag: 'LEMUEN' },
+    { file: './art/ak-06.webp', name: '静默回廊 · 06', tag: 'EXECUTOR' },
+    { file: './art/ak-07.webp', name: '企鹅物流 · 07', tag: 'PENGUIN' },
+    { file: './art/ak-08.jpg',  name: '基点档案 · 08', tag: 'BASEPOINT' },
+    { file: './art/ak-09.jpg',  name: '追加档案 · 09', tag: 'ARCHIVE' },
+    { file: './art/ak-10.jpg',  name: '追加档案 · 10', tag: 'ARCHIVE' },
+    { file: './art/ak-11.jpg',  name: '追加档案 · 11', tag: 'ARCHIVE' },
+    { file: './art/ak-12.jpg',  name: '追加档案 · 12', tag: 'ARCHIVE' },
+    { file: './art/ak-13.jpg',  name: '追加档案 · 13', tag: 'ARCHIVE' },
+    { file: './art/ak-14.jpg',  name: '追加档案 · 14', tag: 'ARCHIVE' },
+    { file: './art/ak-15.jpg',  name: '追加档案 · 15', tag: 'ARCHIVE' },
+    { file: './art/ak-16.jpg',  name: '追加档案 · 16', tag: 'ARCHIVE' },
+    { file: './art/ak-17.jpg',  name: '追加档案 · 17', tag: 'ARCHIVE' },
+    { file: './art/ak-18.jpg',  name: '追加档案 · 18', tag: 'ARCHIVE' },
+    { file: './art/ak-19.jpg',  name: '追加档案 · 19', tag: 'ARCHIVE' },
+    { file: './art/ak-20.jpg',  name: '追加档案 · 20', tag: 'ARCHIVE' },
+    { file: './art/ak-21.jpg',  name: '追加档案 · 21', tag: 'ARCHIVE' },
+    { file: './art/ak-22.jpg',  name: '追加档案 · 22', tag: 'ARCHIVE' }
   ];
   /* 索引 0 恒为空白背景；默认展示 01 熔炉总成。 */
   var BLANK = { file: null, name: '空白背景', tag: 'BLANK' };

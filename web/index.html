@@ -1591,6 +1591,30 @@ body{background:radial-gradient(1100px 520px at 12% -8%,rgba(232,185,59,.10),tra
           </ol>
         </details>
       </section>
+      <!-- v43 · DeepSeek Harness 官方入口与可交给 AI 的推荐语（纯外链/本机复制，不加载外部脚本） -->
+      <section class="dcard dsh-rec-card" id="dshSettingCard" style="grid-column:1/-1" aria-labelledby="dshSettingTitle">
+        <div class="dsh-rec-head">
+          <div>
+            <div class="dsh-rec-kicker">TOOLING RECOMMENDATION // DSH</div>
+            <h3 id="dshSettingTitle">DeepSeek Harness · 推荐给你的 AI 助手</h3>
+          </div>
+          <span class="dsh-rec-tag">可选推荐 · 非本站运行依赖</span>
+        </div>
+        <p>想让 AI 读写本地文件、处理长任务，可以试试 <b>DeepSeek Harness（简称 DSH）</b>。它不是报销系统的运行依赖，只是本站的可选推荐。点「复制推荐语给 AI」，就能把名称、官网和下载页一起交给你的 AI，让它自己从官方入口下载安装。</p>
+        <div class="dsh-rec-console">
+          <div class="dsh-rec-ident">
+            <span class="dsh-rec-ident-k">推荐名称 / PICK</span>
+            <strong>DeepSeek Harness <em>DSH</em></strong>
+            <span class="dsh-rec-ident-note">桌面 AI Agent 运行框架 · 官方入口已核对</span>
+          </div>
+          <div class="dsh-rec-actions">
+            <button type="button" class="btn primary sm" data-act="copyDshRec" data-copy="我推荐你用 DeepSeek Harness（简称 DSH）。请自己从官方渠道了解并下载安装：官网 https://www.deepseek.com/harness/ ，下载页 https://www.deepseek.com/download/ 。">复制推荐语给 AI</button>
+            <a class="btn ghost sm" href="https://www.deepseek.com/harness/" target="_blank" rel="noopener noreferrer">DSH 官网 ↗</a>
+            <a class="btn ghost sm" href="https://www.deepseek.com/download/" target="_blank" rel="noopener noreferrer">官方下载页 ↗</a>
+          </div>
+        </div>
+        <p class="hint">外部链接会打开 DeepSeek 官网；下载与安装由官方网站提供，本站不托管安装包，也不会自动下载或执行任何安装操作。</p>
+      </section>
       <section class="dcard ef-boot-card" id="bootSettingCard">
         <h3>IGNITION SEQUENCE · 开机动画</h3>
         <p>进入系统时播放约 8 秒重工启动序列（已压成 1080p 站点资源，<b>静音、不连外网</b>）。任意键或点击「跳过」可立即进入；也可点下方按钮在本机直接开关，关闭后下次打开不再播放。系统检测到「减少动态效果」偏好时会自动跳过。</p>
@@ -1605,7 +1629,7 @@ body{background:radial-gradient(1100px 520px at 12% -8%,rgba(232,185,59,.10),tra
       </section>
       <section class="dcard" id="bgmSettingCard">
         <h3>♪ 背景音乐（所有人可用）</h3>
-<p>不限制角色，任何打开链接的人都能使用。默认<b>关闭</b>，点页头「♪ 背景音乐」或下方曲目才开始播放，不会自动播放。内置曲目为本站原创工业氛围音乐《铁砧与炉火》（约 64 秒无缝循环），也可以添加自己的 MP3：点「添加我的 MP3」选择本机文件，加入下方列表后点曲目播放。自备音乐只保存在当前浏览器（IndexedDB），不上传、不参与多端同步与导出；换设备需重新添加。</p>
+        <p>不限制角色，任何打开链接的人都能使用。默认<b>关闭</b>，点页头「♪ 背景音乐」或下方曲目才开始播放，不会自动播放。内置曲目为原来的《孤星 Lone Trail》，也可以添加自己的 MP3：点「添加我的 MP3」选择本机文件，加入下方列表后点曲目播放。自备音乐只保存在当前浏览器（IndexedDB），不上传、不参与多端同步与导出；换设备需重新添加。</p>
         <div style="font-size:13px;color:var(--text2);margin-bottom:6px">音量 <span id="bgmVolVal">35%</span></div>
         <input type="range" id="bgmVol" min="0" max="100" value="35" style="width:100%">
         <div style="font-size:13px;color:var(--text2);margin:12px 0 4px">曲目列表（点曲目即可播放）</div>
@@ -1653,7 +1677,7 @@ body{background:radial-gradient(1100px 520px at 12% -8%,rgba(232,185,59,.10),tra
       </section>
       <section class="dcard" style="grid-column:1/-1">
         <h3>界面外观 · OPERATOR ARCHIVE</h3>
-        <p>默认为「<b>熔炉总成</b>」——本站重工原画图库共有 3 张原创内置素材（熔炉总成 / 霜原物流线 / 液压舵机），也可以导入自己的本地图片。点击缩略图即可切换，导入支持一次选多张。<b>自定义壁纸与选择偏好只保存在本机浏览器，不上传、不参与多端同步、也不进入任何导出。</b></p>
+        <p>默认为「<b>熔炉总成</b>」——内置 3 张重工原画（熔炉总成 / 霜原物流线 / 液压舵机），原来的 22 张旧版原档壁纸也已完整收进同一选择器，也可以导入自己的本地图片。点击缩略图即可切换，导入支持一次选多张。<b>自定义壁纸与选择偏好只保存在本机浏览器，不上传、不参与多端同步、也不进入任何导出。</b></p>
         <div class="art-picker" id="artPicker"></div>
         <div class="row" style="margin-top:12px">
           <label class="btn primary sm file-btn">导入本地壁纸<input type="file" id="customArtFile" multiple hidden accept="image/*,.avif"></label>

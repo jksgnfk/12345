@@ -214,6 +214,26 @@
     var t = $('toast'); t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
   }
+  function copyText(text, okMsg) {
+    var fallback = function () {
+      var ta = document.createElement('textarea');
+      try {
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.top = '0';
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand('copy');
+        ta.remove();
+        toast(ok ? okMsg : '复制失败，请手动选中推荐语复制');
+      } catch (e) {
+        if (ta.parentNode) ta.remove();
+        toast('复制失败，请手动选中推荐语复制');
+      }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast(okMsg); }, fallback);
+    } else fallback();
+  }
   /* ---------- 下载位置：默认桌面（File System Access API） ----------
    * 浏览器不允许网页静默改写系统默认下载目录，因此首次导出时在用户点击的手势内
    * 弹出目录选择（startIn:'desktop' 默认定位桌面），授权后把句柄存入 IndexedDB，
@@ -3662,7 +3682,7 @@
   }
 
   /* ---------- 背景音乐（全部用户可用 / 默认关闭 / 可添加自己的 MP3） ----------
-   * 曲目 = 站内原创默认曲《铁砧与炉火》+ 用户在本机添加的 MP3。自备曲目以 Blob 存 IndexedDB，
+   * 曲目 = 原来的内置默认曲《孤星 Lone Trail》+ 用户在本机添加的 MP3。自备曲目以 Blob 存 IndexedDB，
    * 用 Object URL 播放，不上传、不进入 state、不参与导出与多端同步。
    * 每次打开页面都是关闭状态，必须点「♪ 背景音乐」或曲目才播放；不自动续播。 */
   var K_BGM = 'cy_web_v2_bgm';
@@ -3823,7 +3843,7 @@
     /* 载入曲目时统一停播：任何入口都保证“默认关闭、需点击才播放” */
     var a0 = bgmEnsure(); if (a0) { try { a0.pause(); } catch (e) { } }
     bgmOn = false; bgmSrcId = '';
-    bgmTracks = [{ id: 'site', name: '铁砧与炉火（本站原创）', url: './art/ef-furnace.mp3', builtin: true }];
+    bgmTracks = [{ id: 'site', name: '孤星 Lone Trail（站内）', url: './bgm.mp3', builtin: true }];
     var pref = bgmPref();
     bgmCurId = typeof pref.cur === 'string' ? pref.cur : 'site';
     return bgmDbAll().then(function (recs) {
@@ -3965,6 +3985,7 @@
         case 'auditBatchRejectConfirm': auditBatchRejectConfirm(); break;
         case 'filterReset': filterClear(); break;
         case 'copyRec': copyRec(el.dataset.id); break;
+        case 'copyDshRec': copyText(el.dataset.copy || '', '推荐语已复制，可直接发给你的 AI'); break;
         case 'printRec': printRec(); break;
         case 'exp1': {
           e.stopPropagation();

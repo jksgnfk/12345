@@ -423,6 +423,21 @@ body.ef-industrial{
 .ef-industrial .todo-privacy{border:1px solid var(--line);border-left:3px solid var(--ef-orange);border-radius:2px;background:var(--amber-l)}
 .ef-industrial .mat-spec,.ef-industrial .mat-dept,.ef-industrial .cal-indep{border-radius:2px;background:var(--panel2);border-color:var(--line)}
 
+/* v43 · 设置内的 DSH 官方入口与可复制推荐（沿用熔炉终端的铭牌 / 控制台语言） */
+.ef-industrial .dsh-rec-card{background:linear-gradient(118deg,var(--panel2) 0%,var(--panel) 54%,var(--panel) 100%)}
+.ef-industrial .dsh-rec-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.ef-industrial .dsh-rec-kicker{margin-bottom:3px;color:var(--ef-orange);font:700 9.5px/1.55 "Cascadia Code","Microsoft YaHei UI",monospace;letter-spacing:.12em}
+.ef-industrial .dsh-rec-tag{flex:none;padding:3px 7px;border:1px solid var(--line);border-radius:2px;background:var(--panel);color:var(--text3);font:600 9.5px/1.5 "Cascadia Code","Microsoft YaHei UI",monospace;letter-spacing:.04em}
+.ef-industrial .dsh-rec-card>p{max-width:920px}
+.ef-industrial .dsh-rec-console{display:flex;align-items:stretch;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--ef-orange);border-radius:2px;background:var(--ef-input)}
+.ef-industrial .dsh-rec-ident{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:210px}
+.ef-industrial .dsh-rec-ident-k{color:var(--text3);font:700 9px/1.5 "Cascadia Code","Microsoft YaHei UI",monospace;letter-spacing:.1em}
+.ef-industrial .dsh-rec-ident strong{color:var(--text);font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-size:19px;font-weight:800;line-height:1.4;letter-spacing:.01em}
+.ef-industrial .dsh-rec-ident em{display:inline-block;margin-left:7px;padding:2px 6px;border-radius:2px;background:var(--ef-acid);color:var(--ef-acid-ink);font:800 10px/1.4 "Cascadia Code",monospace;font-style:normal;letter-spacing:.08em;vertical-align:2px}
+.ef-industrial .dsh-rec-ident-note{color:var(--text2);font-size:11px;line-height:1.7}
+.ef-industrial .dsh-rec-actions{display:flex;flex:1 1 330px;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+.ef-industrial .dsh-rec-actions .btn{text-decoration:none;white-space:nowrap}
+
 /* ---------- 公共组件：弹窗、抽屉、通知、灯光箱 ---------- */
 .ef-industrial .mask{background:rgba(3,8,9,.72);backdrop-filter:blur(6px)}
 .ef-industrial .modal{
@@ -639,6 +654,9 @@ html.ef-booting,html.ef-booting body{overflow:hidden!important}
   .ef-industrial .tbl td{padding:10px}
   .ef-industrial .dcard{padding:16px 15px}
   .ef-industrial .dcard h3{font-size:14.5px}
+  .ef-industrial .dsh-rec-console{gap:10px 12px;padding:11px 12px}
+  .ef-industrial .dsh-rec-ident{flex:1 1 100%;min-width:0}
+  .ef-industrial .dsh-rec-actions{flex:1 1 100%;justify-content:flex-start}
   .ef-industrial .advanced .grid-cards{padding:10px}
   .ef-industrial .art-picker{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .ef-industrial .art-cell-img{height:106px}
@@ -679,6 +697,9 @@ html.ef-booting,html.ef-booting body{overflow:hidden!important}
   .ef-industrial .form-actions .btn{flex:1 1 calc(50% - 7px)}
   .ef-industrial .form-actions .btn.primary.submit-main{flex:1 1 100%}
   .ef-industrial .draft-tip{flex:1 1 100%;text-align:center}
+  .ef-industrial .dsh-rec-card>p{font-size:11.5px}
+  .ef-industrial .dsh-rec-actions .btn{flex:1 1 calc(50% - 7px)}
+  .ef-industrial .dsh-rec-actions .btn.primary.submit-main{flex:1 1 100%}
 }
 @media(max-width:370px){
   .ef-industrial .hero h2{font-size:24px}
