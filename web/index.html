@@ -6,7 +6,11 @@
 <meta name="theme-color" content="#090c0d">
 <link rel="manifest" href="./manifest.webmanifest">
 <title>宸阳书院 · 熔炉终端</title>
+<link rel="icon" href="./art/app-icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="./art/app-icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="./art/app-icon-180.png" sizes="180x180">
 <link rel="stylesheet" href="./endfield.css">
+<link rel="stylesheet" href="./v44.css">
 <script src="./boot.js" defer></script>
 <noscript><style>.ef-boot{display:none!important}</style></noscript>
 <style>
@@ -1614,6 +1618,167 @@ body{background:radial-gradient(1100px 520px at 12% -8%,rgba(232,185,59,.10),tra
           </div>
         </div>
         <p class="hint">外部链接会打开 DeepSeek 官网；下载与安装由官方网站提供，本站不托管安装包，也不会自动下载或执行任何安装操作。</p>
+      </section>
+      <!-- v44 · 工作台工具箱：原创桌面入口 / 本机报销智填插件 / 可复制的跨 AI 交接文本 -->
+      <section class="dcard v44-card" id="v44DesktopCard" style="grid-column:1/-1" aria-labelledby="v44DesktopTitle">
+        <div class="v44-desktop-hero">
+          <div class="v44-icon-stage">
+            <img src="./art/app-icon-192.png" width="192" height="192" alt="宸阳书院熔炉终端应用图标：铜边黑铁炉门、炉火与带勾票据" decoding="async">
+            <span class="v44-icon-caption">FURNACE EMBLEM · ORIGINAL</span>
+          </div>
+          <div class="v44-desktop-copy">
+            <div class="v44-kicker">WORKBENCH UPGRADE // V44 · DESKTOP</div>
+            <h3 id="v44DesktopTitle">把熔炉终端<span> 放到桌面</span></h3>
+            <p>新图标由 <b>UPDREAM</b> 为这套系统单独生成：铜铸炉框、三簇炉火、账页与验收勾，一眼认出是报销工作台。它同时用于网页图标、安装到桌面的入口和窗口图标；不再依赖浏览器默认的空白页图标。</p>
+            <div class="v44-download-row">
+              <a class="btn primary sm v44-main-dl" href="./downloads/报销系统-桌面快捷方式-完整安装包.zip" download><span aria-hidden="true">↓</span> 下载完整安装包 · 推荐</a>
+              <a class="btn ghost sm" href="./downloads/报销系统-桌面快捷方式.url" download>仅下载 .url</a>
+              <a class="btn ghost sm" href="./art/app-icon.ico" download>下载 ICO 图标</a>
+            </div>
+            <span class="hint">Windows 推荐下载完整安装包：解压后双击「安装桌面快捷方式.cmd」，会把图标复制到本机并生成指向线上系统的桌面入口。单个 .url 在不同 Windows 上可能显示默认图标；手机端可在浏览器菜单里选「添加到主屏幕 / 安装应用」。</span>
+          </div>
+        </div>
+        <div class="v44-specs" aria-label="桌面入口规格">
+          <div class="v44-spec"><span class="v44-spec-k">01 / VISUAL</span><b>原创重工铜徽</b><small>UPDREAM 生成 · 透明背景 · 暖铜与炉火</small></div>
+          <div class="v44-spec"><span class="v44-spec-k">02 / DELIVERY</span><b>多尺寸 PNG + ICO</b><small>16 到 1024 px · 桌面、任务栏、PWA 各取所需</small></div>
+          <div class="v44-spec"><span class="v44-spec-k">03 / PRIVACY</span><b>纯静态文件 · 无安装服务</b><small>包内是图标、快捷方式脚本与说明，不含遥测或后台程序</small></div>
+        </div>
+      </section>
+
+      <section class="dcard v44-card" id="smartfillCard" style="grid-column:1/-1" aria-labelledby="smartfillTitle">
+        <div class="v44-head">
+          <div>
+            <div class="v44-kicker">PLUGIN // OFFLINE SMART FILL</div>
+            <h3 id="smartfillTitle">报销智填助手 <span class="v44-badge orange">v1.0.0 · Chrome / Edge</span></h3>
+            <p class="sub">把材料交给插件，在本机读字、整理、填表；是否自动点提交由你决定。</p>
+          </div>
+          <span class="v44-badge acid"><i class="v44-dot" aria-hidden="true"></i> 本机 OCR · 材料不上传</span>
+        </div>
+        <p class="v44-fill-intro">这是一个可加载到 Chrome / Edge 的 <b>Manifest V3 浏览器扩展</b>。在线上报销页右下角打开「智填」，选入发票、支付截图或文字材料；插件识别文字后整理报销类型、付款方式、事由、金额与材料分类，并可一键填入系统的原生表单。<b>勾选「填入后自动提交」</b>时，会在已登记身份、系统校验通过后提交；取消勾选则只填表，留给你核对后手动提交。</p>
+        <ol class="v44-flow" aria-label="智填工作流程">
+          <li><span class="n">01</span><b>选材料</b><small>图片 / 支付截图 / 文本</small></li>
+          <li><span class="n">02</span><b>本机读字</b><small>Tesseract.js · chi_sim + eng</small></li>
+          <li><span class="n">03</span><b>透明规则整理</b><small>字段抽取、分类、金额校验</small></li>
+          <li><span class="n">04</span><b>填入 / 提交</b><small>复用系统原有校验与归档</small></li>
+        </ol>
+        <div class="v44-fill-body">
+          <div class="v44-install-box">
+            <h4 class="v44-box-title">安装三步 <small>LOCAL UNPACKED EXTENSION</small></h4>
+            <ol class="v44-install-steps">
+              <li>下载右侧插件包并解压到一个固定文件夹（不要直接在压缩包里加载）。</li>
+              <li>打开 Chrome 的 <code>chrome://extensions</code> 或 Edge 的 <code>edge://extensions</code>，开启「开发者模式」，点「加载已解压的扩展程序」，选择解压后的文件夹。</li>
+              <li>重新打开或刷新线上报销页，点工具栏的「智填」图标打开面板，选择材料；首次识别需要片刻加载本地 OCR 内核。</li>
+            </ol>
+          </div>
+          <div class="v44-dl-console">
+            <h4 class="v44-box-title">本地插件包 <small>OFFLINE · SOURCE INCLUDED</small></h4>
+            <div class="v44-dl-buttons">
+              <a class="btn primary sm" href="./downloads/reimburse-smartfill-v1.0.0.zip" download="报销智填助手-v1.0.0.zip">↓ 下载报销智填助手 v1.0.0</a>
+              <a class="btn ghost sm" href="./plugin/reimburse-smartfill/README.html" target="_blank" rel="noopener">安装 / 隐私说明 ↗</a>
+            </div>
+            <dl class="v44-dl-facts">
+              <dt>识别输入</dt><dd>PNG / JPG / WebP / BMP 等图片，以及 TXT / MD 文本</dd>
+              <dt>离线引擎</dt><dd>Tesseract.js + WASM、简体中文与英文字库随包附带，无需另外下载模型</dd>
+              <dt>数据去向</dt><dd>图片只在当前标签页内存中处理；不上传图片、不调用外部 AI、不读取其他网站</dd>
+            </dl>
+          </div>
+        </div>
+        <p class="v44-caveat"><b>使用边界：</b>识别是辅助，OCR 可能看错字或金额。PDF、Word、Excel、OFD 等非图片文件当前不会被强行解析，会在结果里提示跳过；请将其余已识别字段和材料在提交前核对。自动提交不会绕过系统的必交材料、身份、金额与去重校验，也不会使用或索取你的密码、验证码或登录令牌。</p>
+      </section>
+
+      <section class="dcard v44-card" id="aiCollabCard" style="grid-column:1/-1" aria-labelledby="aiCollabTitle">
+        <div class="v44-head">
+          <div>
+            <div class="v44-kicker">AGENT HUB // COPY &amp; HANDOFF</div>
+            <h3 id="aiCollabTitle">AI 协作台 · 让每个助手接得上手</h3>
+            <p class="sub">集中列出插件与来源，并提供三段可复制的交接文本。复制只写本机剪贴板，不会发送给本站。</p>
+          </div>
+          <span class="v44-badge"><i class="v44-dot" aria-hidden="true"></i> 点击复制 · 本机操作</span>
+        </div>
+        <p class="v44-ai-intro"><b>先分清“插件”和“AI 客户端”：</b>完成本系统智填只需要下面的报销智填助手，OCR 与字库已打包在内。DeepSeek Harness、WorkBuddy、千问、豆包是可选的外部协作客户端，不是报销网页运行所必需；按你的账号和需要安装即可。</p>
+        <div class="v44-table-wrap" role="region" aria-label="插件与工具下载清单" tabindex="0">
+          <table class="v44-tools">
+            <thead><tr><th scope="col">名称 / 下载项</th><th scope="col">从哪里获取</th><th scope="col">在这里负责什么</th></tr></thead>
+            <tbody>
+              <tr><td>报销智填助手 v1.0.0 <span class="st">本页提供</span></td><td>上方「下载报销智填助手」ZIP；解压后加载已解压的扩展程序</td><td>识别票据与支付截图，整理字段并填入 / 按选择自动提交报销系统</td></tr>
+              <tr><td>Tesseract.js 离线 OCR <span class="st">已内嵌</span></td><td>已随插件打包：tesseract.js、WASM 内核、chi_sim 与 eng 字库、Apache-2.0 许可</td><td>本机文字识别引擎，不需要单独下载或安装付费 OCR 服务</td></tr>
+              <tr><td>DeepSeek Harness（DSH） <span class="st">可选</span></td><td><a href="https://www.deepseek.com/harness/" target="_blank" rel="noopener noreferrer">官网说明 ↗</a> · <a href="https://www.deepseek.com/download/" target="_blank" rel="noopener noreferrer">官方下载页 ↗</a></td><td>给 DeepSeek 桌面 Agent 读写本地文件、操作工具的能力；需要哪些官方连接器由你在 DSH 内按需启用</td></tr>
+              <tr><td>WorkBuddy · 千问办公 · 豆包 <span class="st">既有协作端</span></td><td>从各自官方客户端 / 应用商店安装并用自己的账号授权</td><td>WorkBuddy 接续原项目部署与文件维护；千问、豆包参与信息结构、文案与体验审阅。与本站无运行依赖</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="v44-caveat warn"><b>关于“用一个插件互通各家积分和模型”：</b>额度属于各平台账号，目前没有可核实的官方通用插件能让 DSH 直接花千问、豆包或 WorkBuddy 的积分，也没有可安全照抄的“共享额度”下载名。请在各自官方客户端使用各自额度；不要安装声称能代扣额度、要求粘贴登录令牌或 Cookie 的来路不明插件。这里能可靠打通的是<b>工作交接</b>：把下面的提示词复制给对应 AI。</p>
+        <div class="v44-prompt-grid">
+          <article class="v44-prompt featured">
+            <div class="v44-prompt-meta"><span>01 / FOR DEEPSEEK</span><span>自主安装与配置</span></div>
+            <h4>给 DeepSeek 的自主配置提示词</h4>
+            <p>让具备本机操作能力的 DeepSeek / DSH 先检查系统，再从线上来源下载插件、解压并引导你在浏览器里加载；它不能替你绕过浏览器权限。</p>
+            <button type="button" class="btn primary sm v44-copy" data-act="copyV44Prompt" data-src="v44PromptInstall" data-ok="DeepSeek 自主配置提示词已复制">复制安装配置提示词</button>
+            <details class="v44-peek"><summary>查看提示词原文</summary><pre id="v44PromptInstall">【任务：在本机安装并验证「报销智填助手 v1.0.0」】
+你是我的电脑操作与配置助手。请先复述目标与安全边界，再逐步执行；每一步都给出你实际看到的结果，不要假装已经完成。
+
+一、来源与文件
+仅从线上报销系统提供的地址下载：
+https://reimburse-workbench-68980.app.workbuddy.host/downloads/reimburse-smartfill-v1.0.0.zip
+不要从第三方网盘、广告下载站或同名搜索广告获取。下载后确认文件是 ZIP 且来自上述域名；解压到一个你告诉我位置的固定本地文件夹，保留 manifest.json、core.js、content.js、background.js、panel.css、icons、vendor 等完整结构，不要改动权限或向页面注入额外脚本。
+
+二、安装顺序
+1. 先判断我的系统与默认浏览器是 Chrome 还是 Edge，并检查浏览器版本。
+2. 下载并解压插件包；如需安装 DeepSeek Harness，只从官网 https://www.deepseek.com/harness/ 或下载页 https://www.deepseek.com/download/ 获取，不要另行安装未知连接器。
+3. 打开 Chrome 的 chrome://extensions 或 Edge 的 edge://extensions，开启开发者模式，点击「加载已解压的扩展程序」，选择刚才解压后的文件夹。若你无法直接操作浏览器界面，请把准确步骤和当前应点击的位置告诉我，由我确认后手动加载，不要用脚本修改浏览器配置来绕过。
+4. 安装后刷新 https://reimburse-workbench-68980.app.workbuddy.host/ ，确认工具栏或扩展列表出现「报销智填助手 · 宸阳书院」。用一份不含真实个人信息的测试文字或截图检查面板能打开、本机 OCR 能启动；不要拿真实报销单做安装测试，不要自动提交真实报销。
+
+三、安全边界
+不要索取、记录或让我粘贴密码、验证码、Cookie、支付凭证或登录令牌；不要关闭安全防护、改 hosts、装根证书或从非官方来源装可执行文件。不要代替我确认付款、授权或提交真实业务。遇到权限或登录要求就停下来告诉我原因。完成后用「已核对的事实 / 还需要我做的事」两部分汇报。</pre></details>
+          </article>
+          <article class="v44-prompt">
+            <div class="v44-prompt-meta"><span>02 / LONG-TERM MEMORY</span><span>通用 · 千问 / 豆包等</span></div>
+            <h4>给其他 AI 的项目长期记忆</h4>
+            <p>把项目坐标、当前版本、模块职责与不可越过的红线讲清楚。可粘贴到其他 AI 的项目记忆、知识库或长期会话中。</p>
+            <button type="button" class="btn ghost sm v44-copy" data-act="copyV44Prompt" data-src="v44PromptMemory" data-ok="项目长期协作记忆已复制">复制长期协作记忆</button>
+            <details class="v44-peek"><summary>查看提示词原文</summary><pre id="v44PromptMemory">【长期项目记忆 · 宸阳书院报销系统 v44】
+请把你当作这个项目的长期协作 AI 之一。记住下面的稳定事实与工作方式；细节会演进，动手前先核对现网与源码，不要凭聊天印象覆盖新版本。
+
+1. 项目是谁
+宸阳书院的一体化智能报销工作台，线上地址：
+https://reimburse-workbench-68980.app.workbuddy.host/
+当前基线是 v44「熔炉终端」重工科幻界面。公开代码仓库：https://github.com/jksgnfk/12345 。用户是系统所有者；涉及真实报销、账号、密钥与部署的操作必须得到用户明确授权。
+
+2. 技术与边界
+前端主要是静态单页能力：index.html、endfield.css、v44.css、app.js、world.js、calendar.js、matspec.js、visual.js、zip.js、guide.js、boot.js；另有日程 todo.html、使用说明书与多端方案。server.js 提供静态文件与同源 /api 共享接口。Service Worker 对同源 GET 网络优先、离线回退，/api 永不缓存；数据与会话规则仍在服务端与页面原逻辑里。
+不要为了“优化”破坏旧数据兼容、草稿、导出、审核身份、多端同步、离线保底或移动端布局。
+
+3. v44 增加了什么
+设置页有三组新能力：①原创熔炉应用图标与 Windows 桌面入口下载（art/app-icon-*、downloads 下快捷方式包）；②报销智填助手 v1.0.0 浏览器扩展（plugin/reimburse-smartfill，Chrome/Edge MV3，本机 Tesseract.js OCR，识别图片/文本并整理填入报销表单，自动提交是可选项且走系统原有校验）；③AI 协作台：插件清单与给 DeepSeek 的配置提示词、项目长期记忆、WorkBuddy 维护交接文本，复制动作名为 copyV44Prompt。
+扩展源码包括 core.js 规则、core.test.js 测试、content.js 表单桥和独立面板、background.js 工具栏开关、panel.css。图片不上传、不接外部 AI。PDF、Word、表格等非图片不属于当前支持输入，遇到应明确提示，不可假装解析成功。
+
+4. 多 AI 分工（不要越权）
+WorkBuddy：原线上应用的文件维护与托管部署，延续原应用，不另建重复站点。DeepSeek / DSH：本地文件、工具与配置，需用户授权。千问、豆包：信息结构、文案审阅、体验建议与独立复核。主会话或当前开发者负责整合和真实验收。每个 AI 都应先读现状再改，改完跑相关检查并说明未验证项。
+各平台积分与模型额度不互通。不要相信声称可共享或代扣别家额度的未核实插件，不索取或外传密码、验证码、Cookie、登录令牌、支付凭证。
+
+5. 协作习惯
+使用简洁中文，先给结论和证据。测试用隔离端口与假数据，不碰生产数据；部署前核验文件哈希与版本；部署后检查线上真实页面、图标、下载、控制台错误与移动端。不要夸大测试范围；把已完成、未验证、阻塞分开写。若需求有安全、账务或不可逆风险，先说明并给可执行的安全替代方案。</pre></details>
+          </article>
+          <article class="v44-prompt">
+            <div class="v44-prompt-meta"><span>03 / FOR WORKBUDDY</span><span>维护与部署交接</span></div>
+            <h4>给 WorkBuddy 的接续维护交接</h4>
+            <p>让负责原项目的 WorkBuddy 延续既有部署目标，先找文件与版本，保留线上数据，再做小步改动与真实验收。</p>
+            <button type="button" class="btn ghost sm v44-copy" data-act="copyV44Prompt" data-src="v44PromptWorkbuddy" data-ok="WorkBuddy 维护交接提示词已复制">复制 WorkBuddy 交接</button>
+            <details class="v44-peek"><summary>查看提示词原文</summary><pre id="v44PromptWorkbuddy">【给 WorkBuddy 的接续维护交接 · 宸阳书院报销系统 v44】
+请接续维护本项目。先找到你之前负责的原项目和原部署目录，核对当前线上版本与文件，再决定改什么；不要新建另一个同名应用或把旧版本重新覆盖上线。
+
+项目线上入口：https://reimburse-workbench-68980.app.workbuddy.host/
+公开仓库：https://github.com/jksgnfk/12345
+v44 重点文件：web/index.html、web/v44.css、web/app.js、web/manifest.webmanifest、web/sw.js；新增图标 web/art/app-icon-* 与 web/art/app-icon.ico；新增可下载资产 web/downloads/；新增插件源码 web/plugin/reimburse-smartfill。
+
+维护规则：
+1. 先读取现有源码、版本与文件哈希，不凭记忆假定内容；工作副本应与已验收源码一致。
+2. 同步时排除测试与本地脏数据，绝不覆盖或清空线上 data 目录与用户材料；不删除原有壁纸、开机资源、说明书、多端方案等仍被引用的文件。
+3. 延续原应用的部署目标、域名与后端 /api 数据格式，保护既有报销记录、审核流程、身份校验与跨端同步。任何可能不可逆的改动先向用户说明并征得确认。
+4. v44 验收要检查：线上显示 v44 图标与设置三卡；完整快捷方式包、.url、.ico、报销智填插件 ZIP 与说明可下载；桌面与手机布局、明暗主题、控制台无新增报错；旧核心流程仍正常。插件是手动加载的浏览器扩展，不要声称已替用户安装到浏览器或已上架商店。
+5. 汇报分「已核对的事实 / 改动 / 未验证或需要用户操作」。不暴露密钥或令牌，不绕过权限；与其他 AI 分工时只做你负责且获授权的部分。</pre></details>
+          </article>
+        </div>
       </section>
       <section class="dcard ef-boot-card" id="bootSettingCard">
         <h3>IGNITION SEQUENCE · 开机动画</h3>

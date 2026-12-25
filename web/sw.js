@@ -3,10 +3,11 @@
  * /api/ 共享数据接口完全不拦截（必须实时、绝不缓存）；file:// 协议下不会注册本脚本。
  * 「日程 · 待办」数据存于本机 localStorage['daily-planner-v1']，本脚本不读取、不转发其任何内容。
  */
-var CACHE = 'cy-web-v43';
+var CACHE = 'cy-web-v44';
 var CORE = [
-  './', './index.html', './endfield.css', './todo-endfield.css', './boot.js', './app.js', './zip.js', './matspec.js', './visual.js', './world.js', './calendar.js', './guide.js',
-  './todo.html', './使用说明书.html', './manifest.webmanifest', './icon.svg', './多端使用方案.html'
+  './', './index.html', './endfield.css', './v44.css', './todo-endfield.css', './boot.js', './app.js', './zip.js', './matspec.js', './visual.js', './world.js', './calendar.js', './guide.js',
+  './todo.html', './使用说明书.html', './manifest.webmanifest', './icon.svg', './多端使用方案.html',
+  './art/app-icon-48.png', './art/app-icon-192.png', './art/app-icon-512.png', './art/app-icon-180.png'
 ];
 var ART = [
   './art/ef-01.webp', './art/ef-02.webp', './art/ef-03.webp',

@@ -3985,6 +3985,11 @@
         case 'auditBatchRejectConfirm': auditBatchRejectConfirm(); break;
         case 'filterReset': filterClear(); break;
         case 'copyRec': copyRec(el.dataset.id); break;
+        case 'copyV44Prompt': {
+          var promptEl = document.getElementById(el.dataset.src || '');
+          copyText(promptEl ? promptEl.textContent.trim() : '', el.dataset.ok || '交接文本已复制，可直接发给你的 AI');
+          break;
+        }
         case 'copyDshRec': copyText(el.dataset.copy || '', '推荐语已复制，可直接发给你的 AI'); break;
         case 'printRec': printRec(); break;
         case 'exp1': {
