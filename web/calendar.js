@@ -1,5 +1,5 @@
 /* ============================================================
- * 宸阳书院PRTS · 行事历提交 / 行事历审核
+ * 宸阳书院 · 熔炉终端 · 行事历提交 / 行事历审核
  * 独立数据域：仅通过 /api/calendar 与 data/calendar.json 交互，
  * 附件存 data/calendar-files/，与报销 state.json 完全隔离、互不干涉。
  * 审核密钥只在服务端校验（SHA-256 摘要），前端不保存任何明文。
@@ -456,7 +456,7 @@
     var chosen = S.items.filter(function (x) { return ids.indexOf(x.id) >= 0; });
     var entries = [], lines = [];
     entries.push({ name: '行事历导出/', buffer: new Uint8Array(0) });
-    lines.push('宸阳书院PRTS · 行事历项目导出');
+    lines.push('宸阳书院 · 熔炉终端 · 行事历项目导出');
     lines.push('导出时间：' + fmt(Date.now()) + '    共 ' + chosen.length + ' 项');
     lines.push('说明：本导出与报销数据完全独立，互不影响。');
     lines.push('');

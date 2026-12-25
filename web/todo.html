@@ -1306,6 +1306,7 @@
   @media print{.cy-local-banner{position:static}}
 
 </style>
+<link rel="stylesheet" href="./todo-endfield.css">
 </head>
 <body>
 <script>if(/[?&]embed=1(?:&|$)/.test(location.search))document.documentElement.dataset.embed='1';</script>
@@ -1361,13 +1362,13 @@
       </div>
       <div>
         <h1>日程待办表</h1>
-        <div class="brand-sub">EVA × ARKNIGHTS // 罗德岛 · 莱茵生命 TERMINAL</div>
+<div class="brand-sub">TALOS—II // HEAVY INDUSTRY · 本机日程待办模块</div>
       </div>
     </div>
     <div class="top-right">
       <span class="greeting" id="greeting"></span>
       <span class="clock" id="clock"></span>
-      <button class="hud-btn" id="ipBtn" title="切换 IP 主题（NERV / 罗德岛 / 莱茵生命）">RHINE // 莱茵生命</button>
+<button class="hud-btn" id="ipBtn" title="熔炉终端">TALOS // 熔炉终端</button>
       <button class="hud-btn" id="modeBtn" title="切换常规/警戒模式">常规模式</button>
       <button class="hud-btn icon" id="bellBtn" title="提醒中心" aria-label="提醒中心">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1861,45 +1862,46 @@
     { name: '做不做', options: ['现在就做', '再拖半小时', '换简单的做', '直接放弃'] },
     { name: '消费决断', options: ['买', '不买', '加入购物车 etc.'] }
   ];
-  /* IP 主题：NERV（EVA）/ RHODES（明日方舟·罗德岛）/ RHINE（明日方舟·莱茵生命） */
+  /* v42：待办模块统一为「熔炉终端 / TALOS—II」。保留旧存储键做兼容，三组描述符均为新品牌，
+     旧值仅作为历史 localStorage 映射，不再呈现旧主题。 */
   var IP_THEMES = {
     nerv: {
-      name: 'NERV // EVA',
-      hub: 'NERV',
-      foot: "GOD'S IN HIS HEAVEN. ALL'S RIGHT WITH THE WORLD. // 数据已在本机自动保存",
-      ring: '#ff7a1a',
-      emptyNote: '（作战待命）',
+      name: 'TALOS // 熔炉终端',
+      hub: 'TALOS',
+      foot: '铁砧工位 · 锻造日志 // 本机日程已归档，数据仅保存在此设备',
+      ring: '#d7ff3f',
+      emptyNote: '（炉膛待命）',
       segs: [
-        { bg: '#ff7a1a', fg: '#1a0d00' },
-        { bg: '#18202f', fg: '#e7eaf0' },
-        { bg: '#6f8cff', fg: '#0a1230' },
-        { bg: '#18202f', fg: '#e7eaf0' }
+        { bg: '#d7ff3f', fg: '#0b1004' },
+        { bg: '#172024', fg: '#f1eee2' },
+        { bg: '#ff7d2c', fg: '#160a02' },
+        { bg: '#172024', fg: '#f1eee2' }
       ]
     },
     rhodes: {
-      name: 'RHODES // 明日方舟',
-      hub: 'RHODES',
-      foot: '罗德岛 PRTS 战术终端 // 博士，作战记录已归档',
-      ring: '#4f8ff7',
-      emptyNote: '（博士，请下达指示）',
+      name: 'TALOS // 熔炉终端',
+      hub: 'TALOS',
+      foot: '铁砧工位 · 锻造日志 // 本机日程已归档，数据仅保存在此设备',
+      ring: '#d7ff3f',
+      emptyNote: '（炉膛待命）',
       segs: [
-        { bg: '#4f8ff7', fg: '#0a1530' },
-        { bg: '#18202f', fg: '#e7eaf0' },
-        { bg: '#ffc46b', fg: '#241a00' },
-        { bg: '#18202f', fg: '#e7eaf0' }
+        { bg: '#d7ff3f', fg: '#0b1004' },
+        { bg: '#172024', fg: '#f1eee2' },
+        { bg: '#ff7d2c', fg: '#160a02' },
+        { bg: '#172024', fg: '#f1eee2' }
       ]
     },
     rhine: {
-      name: 'RHINE // 莱茵生命',
-      hub: 'RHINE',
-      foot: '莱茵生命 生物工程终端 // 博士，实验记录已归档',
-      ring: '#11b886',
-      emptyNote: '（样本待命中）',
+      name: 'TALOS // 熔炉终端',
+      hub: 'TALOS',
+      foot: '铁砧工位 · 锻造日志 // 本机日程已归档，数据仅保存在此设备',
+      ring: '#d7ff3f',
+      emptyNote: '（炉膛待命）',
       segs: [
-        { bg: '#11b886', fg: '#ffffff' },
-        { bg: '#e1ece8', fg: '#103029' },
-        { bg: '#0fb5d4', fg: '#042b30' },
-        { bg: '#e1ece8', fg: '#103029' }
+        { bg: '#d7ff3f', fg: '#0b1004' },
+        { bg: '#172024', fg: '#f1eee2' },
+        { bg: '#ff7d2c', fg: '#160a02' },
+        { bg: '#172024', fg: '#f1eee2' }
       ]
     }
   };
@@ -1976,6 +1978,16 @@
       '样本说话，胜过千言万语'
     ]
   };
+  (function () {
+    var craft = [
+      '先把今天最要紧的一件做好', '节奏稳一点，铁也能锻成针', '休息不是停炉，是保温', '把任务写下来，炉火就不乱',
+      '慢一点，把每一步做扎实', '完成比完美更先到达', '给自己留一点余温', '今天做一点，明天就更轻',
+      '整理好工具，再开始下一锤', '别怕重来，好钢都要多炼', '先深呼吸，再决定优先级', '你已经比昨天多走了一步',
+      '把大事拆成能点火的小事', '拒绝无关的火花，专注主炉', '按时收工，也是工匠的本事', '一个小进度，也值得记下',
+      '需要帮忙时，就把炉门打开', '先完成，再打磨', '今天只和自己比', '把力气留给真正重要的事'
+    ];
+    ANSWER_IP = { nerv: craft.slice(), rhodes: craft.slice(), rhine: craft.slice() };
+  })();
   function answerPool() { return ANSWER_COMMON.concat(ANSWER_IP[state.ip] || ANSWER_IP.nerv); }
 
   /* ================= 占卜算卦：八卦 + 八八六十四卦 ================= */

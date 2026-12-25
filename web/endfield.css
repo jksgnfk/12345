@@ -1,0 +1,703 @@
+/* ==========================================================================
+   宸阳书院 · 熔炉终端  /  TALOS—II HEAVY INDUSTRY INTERFACE  (v42)
+   原创重工科幻界面层：只叠加在既有功能样式之后，不改业务逻辑。
+   关键词：墨黑钢构 / 骨白搪瓷操作条 / 熔炉橙 / 酸橙信号 / 工业黄铜铭牌
+   ========================================================================== */
+:root,
+[data-theme="dark"]{
+  --bg:#080c0d; --panel:#111719; --panel2:#172024; --line:#283539; --line2:#3a4b4f;
+  --text:#f1eee2; --text2:#a9b6b3; --text3:#788986;
+  --cyan:#d7ff3f; --cyan-d:#c4e939; --cyan-l:#202a13;
+  --blue:#78d8e2; --blue-l:#102b30; --amber:#ff822e; --amber-l:#2d1b10;
+  --red:#ff6660; --red-l:#35191a; --purple:#bdaaff; --purple-l:#241f3b;
+  --shadow:0 18px 46px rgba(0,0,0,.32);
+  --ef-acid:#d7ff3f; --ef-acid-ink:#0b1004; --ef-orange:#ff7d2c; --ef-orange-soft:rgba(255,125,44,.13);
+  --ef-input:#0a1012; --ef-rail-label:#c65111; --ef-rail-watermark:rgba(10,15,16,.055); --ef-rail-box:rgba(10,15,16,.045);
+  --ef-hover-row:rgba(215,255,63,.045); --ef-focus-ring:rgba(255,125,44,.16);
+  --rail-bg:#e9e5d8; --rail-ink:#121819; --rail-muted:#626b65; --rail-soft:#929789;
+  --rail-line:rgba(12,17,18,.15); --rail-hover:rgba(12,17,18,.065);
+  --rail-active-bg:#111719; --rail-active-ink:#f2eee1; --rail-active-mark:#d7ff3f;
+  --rail-box:rgba(12,17,18,.045);
+}
+[data-theme="light"]{
+  --bg:#e5e0d2; --panel:#f6f2e7; --panel2:#ece7d9; --line:#cbc4b2; --line2:#a7a18e;
+  --text:#121a1b; --text2:#3c4b4c; --text3:#667674;
+  --cyan:#b5d830; --cyan-d:#4b6204; --cyan-l:#e7eec4;
+  --blue:#087c92; --blue-l:#d4ebee; --amber:#b84c0c; --amber-l:#f5dfca;
+  --red:#b73434; --red-l:#f4dad4; --purple:#5e4ab9; --purple-l:#e5e0f4;
+  --shadow:0 16px 40px rgba(46,40,24,.12);
+  --ef-acid:#c2e833; --ef-acid-ink:#101505; --ef-orange:#d9550e; --ef-orange-soft:rgba(217,85,14,.10);
+  --ef-input:#fffdf4; --ef-hover-row:rgba(217,85,14,.055); --ef-focus-ring:rgba(217,85,14,.16);
+  --rail-bg:#111719; --rail-ink:#f0ede0; --rail-muted:#8e9a98; --rail-soft:#697b79;
+  --rail-line:rgba(255,255,255,.14); --rail-hover:rgba(255,255,255,.075);
+  --rail-active-bg:#d7ff3f; --rail-active-ink:#0b1004; --rail-active-mark:#111719;
+  --rail-box:rgba(255,255,255,.045); --ef-rail-label:#d7ff3f; --ef-rail-watermark:rgba(255,255,255,.04);
+}
+html{background:#080c0d}
+body.ef-industrial{
+  margin:0; min-height:100vh; color:var(--text); font-family:"MiSans","HarmonyOS Sans SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.65; letter-spacing:.012em; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  background:
+    radial-gradient(900px 560px at 88% -2%,rgba(255,125,44,.13),transparent 64%),
+    radial-gradient(760px 500px at 4% 96%,rgba(215,255,63,.055),transparent 66%),
+    linear-gradient(135deg,#070b0c 0%,#0c1214 48%,#080c0d 100%);
+  background-attachment:fixed;
+}
+[data-theme="light"] body.ef-industrial{
+  background:
+    radial-gradient(900px 560px at 88% -2%,rgba(217,85,14,.13),transparent 64%),
+    radial-gradient(760px 500px at 4% 96%,rgba(140,165,28,.12),transparent 66%),
+    linear-gradient(135deg,#ded9ca 0%,#ece7d8 50%,#e2ddce 100%);
+  background-attachment:fixed;
+}
+.ef-industrial ::selection{background:var(--ef-acid);color:var(--ef-acid-ink)}
+.ef-industrial a{color:var(--cyan-d)}
+.ef-industrial a:hover{color:var(--ef-orange)}
+.ef-industrial button,.ef-industrial input,.ef-industrial select,.ef-industrial textarea{font-family:inherit}
+.ef-industrial code,.ef-industrial kbd{font-family:"Cascadia Code",Consolas,"Courier New",monospace}
+
+/* ---------- 环境层：重工原画 + 蓝图网格 + 轻噪点 ---------- */
+.art-layer{z-index:0}
+.art-layer .art-img{opacity:.2;filter:saturate(.7) contrast(1.09) brightness(.78);background-position:center 44%}
+.art-layer .art-grid{
+  opacity:.52;
+  background-image:linear-gradient(rgba(190,215,205,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(190,215,205,.055) 1px,transparent 1px);
+  background-size:46px 46px;
+  -webkit-mask-image:radial-gradient(ellipse at 60% 38%,#000 10%,transparent 80%);mask-image:radial-gradient(ellipse at 60% 38%,#000 10%,transparent 80%);
+}
+.art-layer .art-veil{
+  background:
+    linear-gradient(90deg,rgba(7,11,12,.94) 0%,rgba(7,11,12,.77) 43%,rgba(7,11,12,.83) 100%),
+    linear-gradient(180deg,rgba(7,11,12,.3),transparent 28%,rgba(7,11,12,.5));
+}
+.art-layer::after{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.055;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.75'/%3E%3C/svg%3E");
+}
+[data-theme="light"] .art-layer .art-img{opacity:.13;filter:saturate(.82) contrast(1.02) brightness(1.12)}
+[data-theme="light"] .art-layer .art-grid{opacity:.55;background-image:linear-gradient(rgba(40,58,52,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(40,58,52,.08) 1px,transparent 1px)}
+[data-theme="light"] .art-layer .art-veil{
+  background:
+    linear-gradient(90deg,rgba(232,227,211,.96) 0%,rgba(232,227,211,.82) 43%,rgba(232,227,211,.86) 100%),
+    linear-gradient(180deg,rgba(232,227,211,.25),transparent 30%,rgba(232,227,211,.45));
+}
+[data-theme="light"] .art-layer::after{opacity:.045;mix-blend-mode:multiply}
+
+/* ---------- 主体骨架：左操作条 + 右控制面板 ---------- */
+.ef-industrial .app{
+  position:relative;z-index:2;display:grid;grid-template-columns:238px minmax(0,1fr);gap:24px;align-items:start;
+  max-width:1580px;min-height:100vh;margin:0 auto;padding:22px 24px 32px;
+}
+.ef-industrial .app>.hazard{display:none}
+.ef-stage{display:flex;flex-direction:column;gap:14px;min-width:0;position:relative}
+
+/* ---------- 左侧骨白搪瓷工业操作条 ---------- */
+.ef-rail{
+  position:sticky;top:22px;z-index:20;isolation:isolate;display:flex;flex-direction:column;
+  height:calc(100vh - 44px);min-height:600px;max-height:940px;overflow:hidden;
+  color:var(--rail-ink);background:
+    linear-gradient(160deg,rgba(255,255,255,.36),transparent 28%),
+    radial-gradient(260px 220px at 110% 105%,rgba(255,125,44,.15),transparent 70%),
+    var(--rail-bg);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%);
+  box-shadow:0 24px 56px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.07);
+}
+[data-theme="light"] .ef-rail{background:linear-gradient(160deg,rgba(255,255,255,.055),transparent 30%),radial-gradient(260px 220px at 110% 105%,rgba(215,255,63,.12),transparent 70%),var(--rail-bg)}
+.ef-rail::before{
+  content:"";display:block;flex:none;height:7px;
+  background:repeating-linear-gradient(-45deg,var(--ef-acid) 0 10px,#111719 10px 20px);
+}
+.ef-rail::after{
+  content:"II";position:absolute;right:-12px;bottom:38px;z-index:-1;pointer-events:none;
+  font:900 154px/1 "Bahnschrift","DIN Alternate",Impact,sans-serif;letter-spacing:-.07em;color:var(--ef-rail-watermark);
+}
+.ef-rail .hdr{display:block;flex:none;margin:0;padding:24px 17px 15px;border:0;background:none}
+.ef-rail .brand{align-items:flex-start;gap:11px}
+.ef-rail .brand .mark{
+  position:relative;width:42px;height:42px;flex:none;border:0;border-radius:0;transform:none;background:#111719;box-shadow:none;
+  clip-path:polygon(16% 0,100% 0,100% 74%,74% 100%,0 100%,0 16%);
+}
+.ef-rail .brand .mark::before{
+  content:"";position:absolute;inset:10px 9px;border:0;border-radius:0;background:var(--ef-acid);
+  clip-path:polygon(0 0,100% 0,100% 23%,44% 23%,44% 41%,82% 41%,82% 59%,44% 59%,44% 77%,100% 77%,100% 100%,0 100%);
+}
+.ef-rail .brand .mark::after{content:"";position:absolute;left:0;bottom:0;width:6px;height:6px;border:0;border-radius:0;background:var(--ef-orange)}
+.ef-rail .brand-kicker{
+  margin:0 0 5px;color:var(--rail-muted);font:700 7.5px/1.55 "Cascadia Code",Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;
+}
+.ef-rail .brand h1{
+  display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:0;color:var(--rail-ink);
+  font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-size:25px;font-weight:900;line-height:1.16;letter-spacing:.045em;
+}
+.ef-rail .brand h1 span{
+  color:var(--ef-rail-label);font:700 9px/1.4 "Cascadia Code",Consolas,monospace;letter-spacing:.27em;text-transform:uppercase;
+}
+.ef-rail .brand p{margin:10px 0 0;color:var(--rail-muted);font-size:11px;line-height:1.7;letter-spacing:.025em;max-width:172px}
+.ef-rail .brand p .ops{display:none}
+
+.ef-rail-status{
+  flex:none;margin:1px 16px 9px;padding:9px 11px 10px;border:1px solid var(--rail-line);background:var(--rail-box);
+  font-family:"Cascadia Code",Consolas,monospace;
+}
+.ef-rs-top{display:flex;align-items:center;gap:6px;margin-bottom:7px;color:var(--rail-ink);font-size:7.5px;font-weight:700;letter-spacing:.085em;white-space:nowrap}
+.ef-rs-top b{margin-left:auto;color:var(--ef-orange);font-weight:800}
+.ef-signal{display:inline-block;flex:none;width:5px;height:5px;background:var(--ef-orange);box-shadow:0 0 7px var(--ef-orange);animation:efPulse 2.4s ease-in-out infinite}
+.ef-rs-grid{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:7px;line-height:1.5;letter-spacing:.09em}
+.ef-rs-grid span{color:var(--rail-muted)}
+.ef-rs-grid b{text-align:right;color:var(--rail-ink);font-weight:700}
+.ef-rs-bars{
+  height:11px;margin-top:8px;background:repeating-linear-gradient(90deg,var(--rail-ink) 0 2px,transparent 2px 5px);opacity:.46;
+  -webkit-mask-image:linear-gradient(90deg,#000 0 24%,rgba(0,0,0,.45) 24% 39%,#000 39% 58%,rgba(0,0,0,.5) 58% 73%,#000 73%,rgba(0,0,0,.25) 92%);mask-image:linear-gradient(90deg,#000 0 24%,rgba(0,0,0,.45) 24% 39%,#000 39% 58%,rgba(0,0,0,.5) 58% 73%,#000 73%,rgba(0,0,0,.25) 92%);
+}
+
+.ef-rail .tabs{
+  position:relative;top:auto;z-index:1;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;
+  margin:0;padding:5px 0 8px;overflow-x:hidden;overflow-y:auto;background:transparent;border:0;border-radius:0;box-shadow:none;
+  counter-reset:efnav;scrollbar-width:thin;scrollbar-color:var(--rail-line) transparent;
+}
+.ef-rail .tab{
+  position:relative;flex:0 0 auto;display:flex;align-items:center;width:100%;min-width:0;min-height:0;margin:0;padding:9px 15px 9px 15px;
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;border:0;border-left:3px solid transparent;border-radius:0;
+  color:var(--rail-ink);background:transparent;box-shadow:none;font-family:inherit;font-size:13px;font-weight:650;letter-spacing:.04em;
+  counter-increment:efnav;transition:background .16s,color .16s,border-color .16s,padding-left .16s;
+}
+.ef-rail .tab::before{
+  content:counter(efnav,decimal-leading-zero);flex:0 0 22px;width:22px;margin-right:9px;text-align:left;
+  color:var(--rail-muted);font:700 8.5px/1 "Cascadia Code",Consolas,monospace;letter-spacing:.04em;
+}
+.ef-rail .tab:hover{background:var(--rail-hover);color:var(--rail-ink);border-color:transparent}
+.ef-rail .tab.active{
+  padding-left:19px;border-left-color:var(--ef-orange);color:var(--rail-active-ink);font-weight:800;
+  background:var(--rail-active-bg);box-shadow:none;
+}
+.ef-rail .tab.active::before{color:var(--rail-active-mark)}
+.ef-rail .tab.active::after{content:"▸";margin-left:auto;padding-left:8px;color:var(--rail-active-mark);font-size:9px;line-height:1}
+.ef-rail .tab:focus-visible{outline:2px solid var(--ef-orange);outline-offset:-2px}
+.ef-rail .tab .bell-dot{position:absolute;top:50%;right:13px;margin-top:-3px;background:var(--ef-orange);box-shadow:0 0 0 2px var(--rail-bg)}
+.ef-rail-foot{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;flex:none;margin-top:auto;padding:11px 16px 15px;
+  border-top:1px solid var(--rail-line);color:var(--rail-soft);font:700 7px/1.5 "Cascadia Code",Consolas,monospace;letter-spacing:.1em;white-space:nowrap;
+}
+
+/* ---------- 顶部遥测 + 操作菜单（不再占用导航） ---------- */
+.ef-commandbar{
+  position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;margin:0 0 1px;padding:0 0 9px;
+  border-bottom:1px solid var(--line);
+}
+.ef-commandbar::after{content:"";position:absolute;left:0;bottom:-1px;width:76px;height:2px;background:linear-gradient(90deg,var(--ef-orange),var(--ef-acid))}
+.ef-telemetry{
+  display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  color:var(--text3);font:700 8.5px/1.5 "Cascadia Code",Consolas,monospace;letter-spacing:.105em;text-transform:uppercase;
+}
+.ef-telemetry b{color:var(--text2);font-weight:800}
+.ef-telemetry .ef-live{flex:none;display:inline-block;width:5px;height:5px;background:var(--ef-acid);box-shadow:0 0 0 3px rgba(215,255,63,.10);animation:efPulse 2.4s ease-in-out infinite}
+[data-theme="light"] .ef-telemetry .ef-live{background:var(--ef-orange);box-shadow:0 0 0 3px rgba(217,85,14,.11)}
+.ef-telemetry .ef-tm-sep{color:var(--line2)}
+.ef-commandbar .hdr-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:3px;min-width:0}
+.ef-commandbar .hdr-actions .btn.sm{
+  min-height:31px;padding:5px 9px;border:1px solid transparent;border-radius:2px;background:transparent;color:var(--text2);
+  box-shadow:none;font-size:11px;font-weight:650;letter-spacing:.045em;white-space:nowrap;
+}
+.ef-commandbar .hdr-actions .btn.sm:hover{background:var(--panel);border-color:var(--line2);color:var(--text);transform:none}
+.ef-commandbar .hdr-actions .badge{
+  display:inline-flex;align-items:center;min-height:25px;padding:4px 8px;border:1px solid var(--line2);border-radius:2px;
+  background:var(--panel2);color:var(--text2);font:700 9px/1.2 "Cascadia Code",Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;
+}
+.ef-commandbar .hdr-actions .badge.ok{background:var(--cyan-l);color:var(--cyan-d);border-color:var(--line)}
+.ef-commandbar .hdr-actions .badge.warn{background:var(--red-l);color:var(--red);border-color:var(--line)}
+.ef-commandbar .hdr-actions .bell-dot{background:var(--ef-orange);box-shadow:0 0 0 2px var(--panel)}
+
+/* ---------- 通用按钮 / 表单控件 ---------- */
+.ef-industrial .btn{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 13px;
+  border:1px solid var(--line2);border-radius:2px;background:var(--panel2);color:var(--text);box-shadow:none;
+  font-family:inherit;font-size:12.5px;font-weight:650;line-height:1.25;letter-spacing:.035em;text-decoration:none;text-shadow:none;
+  transition:transform .12s ease,background .16s,border-color .16s,color .16s,box-shadow .16s;
+}
+.ef-industrial .btn:hover:not(:disabled){background:color-mix(in srgb,var(--panel2) 76%,var(--text) 6%);border-color:var(--line2);color:var(--text);transform:translateY(-1px)}
+.ef-industrial .btn:active:not(:disabled){transform:translateY(0)}
+.ef-industrial .btn.primary{background:var(--ef-acid);border-color:var(--ef-acid);color:var(--ef-acid-ink);font-weight:800;box-shadow:0 6px 20px rgba(160,190,30,.12)}
+.ef-industrial .btn.primary:hover:not(:disabled){background:var(--ef-acid);border-color:var(--ef-acid);color:var(--ef-acid-ink);filter:brightness(1.06);box-shadow:0 9px 26px rgba(160,190,30,.22)}
+.ef-industrial .btn.ghost{background:transparent;border-color:var(--line2);color:var(--text2)}
+.ef-industrial .btn.ghost:hover:not(:disabled){background:var(--panel2);border-color:var(--text3);color:var(--text)}
+.ef-industrial .btn.amber{background:var(--ef-orange-soft);border-color:rgba(255,125,44,.42);color:var(--ef-orange)}
+.ef-industrial .btn.amber:hover:not(:disabled){background:var(--ef-orange);border-color:var(--ef-orange);color:#120c07}
+.ef-industrial .btn.danger,.ef-industrial .btn.red{background:var(--red-l);border-color:rgba(255,102,96,.32);color:var(--red)}
+.ef-industrial .btn.danger:hover:not(:disabled),.ef-industrial .btn.red:hover:not(:disabled){background:var(--red);border-color:var(--red);color:#fff;filter:none}
+.ef-industrial .btn.sm{min-height:31px;padding:5px 10px;font-size:11.5px}
+.ef-industrial .btn:disabled{opacity:.5;cursor:not-allowed;filter:none}
+.ef-industrial .file-btn{cursor:pointer}
+.ef-industrial :focus-visible{outline:2px solid var(--ef-orange);outline-offset:2px}
+.ef-industrial .btn:focus-visible{outline:2px solid var(--ef-orange);outline-offset:2px}
+.ef-industrial .inp,.ef-industrial .fin,.ef-industrial .sel{
+  min-height:38px;padding:8px 11px;border:1px solid var(--line);border-radius:2px;background:var(--ef-input);color:var(--text);
+  box-shadow:inset 3px 0 0 transparent;font-family:inherit;font-size:13.5px;line-height:1.55;
+  transition:border-color .16s,box-shadow .16s,background .16s;
+}
+.ef-industrial .inp:hover,.ef-industrial .fin:hover{border-color:var(--line2)}
+.ef-industrial .inp:focus,.ef-industrial .fin:focus,.ef-industrial select.inp:focus{
+  outline:none;border-color:var(--ef-orange);background:var(--ef-input);
+  box-shadow:inset 3px 0 0 var(--ef-orange),0 0 0 2px var(--ef-focus-ring);
+}
+.ef-industrial .fin::placeholder,.ef-industrial .inp::placeholder{color:var(--text3);opacity:.82}
+.ef-industrial select.inp option{background:var(--panel);color:var(--text)}
+.ef-industrial input[type="checkbox"],.ef-industrial input[type="radio"],.ef-industrial input[type="range"]{accent-color:var(--ef-orange)}
+.ef-industrial .inp[aria-invalid="true"],.ef-industrial .fin[aria-invalid="true"]{border-color:var(--red)!important;box-shadow:inset 3px 0 0 var(--red),0 0 0 2px rgba(255,102,96,.13)!important}
+
+/* ---------- 页面 / 主视觉控制台 ---------- */
+.ef-stage>.page{animation:efPageIn .28s cubic-bezier(.2,.7,.2,1) both}
+@keyframes efPageIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.ef-industrial .hero{
+  position:relative;isolation:isolate;min-height:248px;margin:0 0 14px;padding:0;overflow:hidden;border:1px solid #344348;border-radius:2px;
+  clip-path:none;background:#0b1112;color:#f4f0e1;box-shadow:0 22px 54px rgba(0,0,0,.34);
+}
+.ef-industrial .hero::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;z-index:4;background:linear-gradient(180deg,var(--ef-orange),#ffb057)}
+.ef-industrial .hero::after{
+  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,rgba(6,11,12,.97) 0%,rgba(6,11,12,.9) 29%,rgba(6,11,12,.48) 57%,rgba(6,11,12,.06) 100%),
+             linear-gradient(180deg,rgba(6,11,12,.25) 0%,transparent 30%,rgba(6,11,12,.58) 100%);
+}
+.ef-industrial .hero-art{
+  position:absolute;inset:0;z-index:0;opacity:.94;filter:saturate(.8) contrast(1.08);transform:scale(1.015);
+  background-position:center 49%;transition:background-image .35s,opacity .35s;
+}
+.ef-industrial .hero-inner{position:relative;z-index:3;max-width:720px;padding:35px 40px 31px}
+.ef-industrial .hero-kicker{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--ef-acid);font:700 9px/1.5 "Cascadia Code",Consolas,monospace;letter-spacing:.19em;text-transform:uppercase;
+}
+.ef-industrial .hero-kicker::before{content:"";width:21px;height:1px;background:var(--ef-acid)}
+.ef-industrial .hero-kicker span{color:#98aaa8;letter-spacing:.13em}
+.ef-industrial .hero h2{
+  margin:17px 0 0;color:#f6f2e3;font-family:"Bahnschrift","DIN Alternate","Microsoft YaHei UI","PingFang SC",sans-serif;
+  font-size:clamp(34px,3.15vw,47px);font-weight:900;line-height:1.08;letter-spacing:.055em;text-shadow:0 3px 24px rgba(0,0,0,.5);
+}
+.ef-industrial .ef-h2-en{
+  display:inline-block;margin-left:13px;padding:5px 8px 4px;transform:translateY(-6px);vertical-align:middle;
+  color:var(--ef-acid-ink);background:var(--ef-acid);font:800 10px/1.2 "Cascadia Code",Consolas,monospace;letter-spacing:.23em;
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%);
+}
+.ef-industrial .hero p{margin:13px 0 0;color:#c6d0cd;font-size:13px;line-height:1.88;letter-spacing:.025em;max-width:545px}
+.ef-industrial .hero-meta{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:23px;color:#9db0ad;
+  font:600 8.5px/1.5 "Cascadia Code",Consolas,monospace;letter-spacing:.115em;
+}
+.ef-industrial .hero-meta #heroClock{padding:4px 9px;color:var(--ef-acid);background:rgba(215,255,63,.08);border:1px solid rgba(215,255,63,.24)}
+.ef-industrial .hero-meta b{color:var(--ef-acid);font-weight:700}
+.ef-industrial .hero-corner{
+  right:35px;bottom:29px;z-index:3;color:rgba(241,236,216,.14);text-shadow:none;text-align:right;
+  font:900 84px/.76 "Bahnschrift","DIN Alternate",Impact,sans-serif;letter-spacing:-.03em;
+}
+.ef-industrial .hero-corner small{display:block;margin-top:15px;color:rgba(215,255,63,.76);font:700 8px/1.3 "Cascadia Code",Consolas,monospace;letter-spacing:.22em}
+.ef-industrial .hero-art-tag{
+  right:24px;top:20px;z-index:3;display:flex;align-items:center;gap:7px;padding:5px 9px;border:1px solid rgba(215,255,63,.38);border-radius:1px;
+  background:rgba(6,11,12,.67);color:#dfe8d3;font:700 8px/1.3 "Cascadia Code",Consolas,monospace;letter-spacing:.14em;backdrop-filter:blur(7px);
+}
+.ef-industrial .hero-art-tag::before{content:"";width:5px;height:5px;background:var(--ef-orange)}
+
+/* ---------- 指标卡 / 快捷条 ---------- */
+.ef-industrial .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.ef-industrial .stat{
+  position:relative;overflow:hidden;padding:14px 15px 13px;border:1px solid var(--line);border-left:1px solid var(--line);border-radius:2px;
+  clip-path:none;background:var(--panel);box-shadow:none;transition:transform .16s,border-color .16s;
+}
+.ef-industrial .stat::before{content:"";position:absolute;left:0;top:0;width:100%;height:2px;background:linear-gradient(90deg,var(--ef-orange) 0 31px,transparent 31px)}
+.ef-industrial .stat:nth-child(2n)::before{background:linear-gradient(90deg,var(--ef-acid) 0 31px,transparent 31px)}
+.ef-industrial .stat:hover{transform:translateY(-1px);border-color:var(--line2)}
+.ef-industrial .stat .k{display:flex;align-items:center;gap:6px;color:var(--text3);font:650 10px/1.45 "Cascadia Code","Microsoft YaHei UI",sans-serif;letter-spacing:.075em}
+.ef-industrial .stat .v{margin-top:6px;color:var(--text);font:800 29px/1.18 "Bahnschrift","Microsoft YaHei UI",sans-serif;letter-spacing:.01em}
+.ef-industrial .stat .v.c{color:var(--ef-orange)}
+.ef-industrial .stat .s{color:var(--text3);font-size:10.5px}
+.ef-industrial .quickbar{
+  display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 14px;padding:10px 13px;border:1px solid var(--line);border-radius:2px;background:var(--panel);box-shadow:none;
+}
+.ef-industrial .quickbar .qb-label{display:inline-flex;align-items:center;gap:7px;margin-right:3px;color:var(--text3);font:700 9.5px/1.4 "Cascadia Code",Consolas,monospace;letter-spacing:.1em;text-transform:uppercase}
+.ef-industrial .quickbar .qb-label::before{content:"";width:3px;height:11px;background:var(--ef-orange)}
+.ef-industrial .quickbar .btn.sm{min-height:29px;font-size:11px;border-color:transparent;background:transparent;color:var(--text2)}
+.ef-industrial .quickbar .btn.sm:hover{border-color:var(--line2);background:var(--panel2);color:var(--text)}
+.ef-industrial .quickbar .btn.primary{background:var(--ef-acid);color:var(--ef-acid-ink);border-color:var(--ef-acid)}
+.ef-industrial .qb-state{margin-left:auto;color:var(--text3);font:600 9.5px/1.4 "Cascadia Code",Consolas,monospace;letter-spacing:.025em}
+
+/* ---------- 面板 / 工具栏 / 表格 ---------- */
+.ef-industrial .panel{
+  position:relative;border:1px solid var(--line);border-radius:2px;clip-path:none;background:var(--panel);box-shadow:none;
+  transition:border-color .18s;overflow:visible;
+}
+.ef-industrial .panel:hover{border-color:var(--line2)}
+.ef-industrial .panel-pad{padding:19px 20px}
+.ef-industrial .panel h2{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 4px;color:var(--text);
+  font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-size:17px;font-weight:800;line-height:1.5;letter-spacing:.045em;
+}
+.ef-industrial .panel h2::before{content:"";display:inline-block;flex:none;width:4px;height:17px;background:var(--ef-orange)}
+.ef-industrial .panel .t-sub{color:var(--text3);font:600 10.5px/1.5 "Cascadia Code","Microsoft YaHei UI",monospace;letter-spacing:.02em}
+.ef-industrial .panel .sub{margin:5px 0 0;color:var(--text2);font-size:12px;line-height:1.8}
+.ef-industrial .toolbar{
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);border-radius:2px 2px 0 0;
+  background:linear-gradient(180deg,rgba(128,150,150,.06),transparent),var(--panel2);
+}
+.ef-industrial .toolbar .inp,.ef-industrial .toolbar .sel{min-width:120px;flex:1 1 150px;min-height:36px;font-size:12.5px}
+.ef-industrial .bulkbar{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:9px 14px;border-bottom:1px solid var(--line);background:var(--panel);color:var(--text2);font-size:12px}
+.ef-industrial .selcount{color:var(--text3);font:600 10.5px/1.4 "Cascadia Code",Consolas,monospace}
+.ef-industrial .table-wrap{overflow-x:auto;border-radius:0 0 2px 2px}
+.ef-industrial .tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.ef-industrial .tbl th{
+  padding:10px 12px;border-bottom:1px solid var(--line2);background:var(--panel2);color:var(--text3);text-align:left;white-space:nowrap;
+  font:700 9px/1.45 "Cascadia Code","Microsoft YaHei UI",monospace;letter-spacing:.075em;text-transform:uppercase;
+}
+.ef-industrial .tbl td{padding:11px 12px;border-bottom:1px solid var(--line);color:var(--text);vertical-align:middle}
+.ef-industrial .tbl tbody tr{transition:background .12s}
+.ef-industrial .tbl tbody tr:hover{background:var(--ef-hover-row)}
+.ef-industrial .tbl tbody tr:last-child td{border-bottom:0}
+.ef-industrial .tbl .money,.ef-industrial .money{font-family:"Bahnschrift","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums;font-weight:700;letter-spacing:.02em}
+.ef-industrial .empty{margin:14px;padding:34px 16px;border:1px dashed var(--line2);border-radius:2px;background:var(--panel2);color:var(--text3);font-size:12px;line-height:1.8;text-align:center}
+.ef-industrial .empty::before{content:"// ";color:var(--ef-orange);font-family:"Cascadia Code",monospace}
+.ef-industrial .badge{border-radius:2px;border:1px solid var(--line);font-family:"Cascadia Code","Microsoft YaHei UI",monospace;letter-spacing:.02em}
+.ef-industrial .chip,.ef-industrial .pill{border-radius:2px}
+
+/* ---------- 表单：聚焦更明确、金额更像工业读数 ---------- */
+.ef-industrial .frow{border-bottom-color:var(--line);padding:12px 0}
+.ef-industrial .frow>label{color:var(--text2);font-weight:650;letter-spacing:.025em}
+.ef-industrial .form-steps{border:1px solid var(--line);border-radius:2px;background:var(--panel2);color:var(--text2)}
+.ef-industrial .form-steps b{border-radius:1px;background:rgba(215,255,63,.09);color:var(--cyan-d);font-family:"Cascadia Code",monospace}
+.ef-industrial .form-steps i{background:var(--line2)}
+.ef-industrial .money-field .cur{color:var(--ef-orange);font-family:"Bahnschrift",sans-serif}
+.ef-industrial .money-field .fin{font-family:"Bahnschrift","Microsoft YaHei UI",sans-serif;font-weight:700;letter-spacing:.02em}
+.ef-industrial .money-fmt{border-radius:1px;background:rgba(215,255,63,.085);color:var(--cyan-d);font-family:"Cascadia Code",Consolas,monospace}
+.ef-industrial .field-meta{color:var(--text3);font-family:"Cascadia Code","Microsoft YaHei UI",monospace;font-size:10.5px}
+.ef-industrial .form-check{border-left:3px solid var(--ef-orange);border-radius:0 2px 2px 0;background:linear-gradient(90deg,var(--amber-l),var(--panel2) 55%)}
+.ef-industrial .form-check.ok{border-left-color:var(--cyan-d);background:linear-gradient(90deg,rgba(120,216,226,.10),var(--panel2) 55%)}
+.ef-industrial .import-hub,.ef-industrial .import-drop{border:1px dashed var(--line2);border-radius:2px;background:linear-gradient(145deg,var(--panel2),var(--panel));transition:border-color .18s,background .18s,transform .18s}
+.ef-industrial .import-hub:hover,.ef-industrial .import-drop:hover{border-color:var(--ef-orange);background:linear-gradient(145deg,rgba(255,125,44,.075),var(--panel2))}
+.ef-industrial .import-hub.over,.ef-industrial .import-drop.over{border-style:solid;border-color:var(--ef-orange);background:linear-gradient(145deg,rgba(255,125,44,.14),var(--panel2));box-shadow:0 0 0 3px rgba(255,125,44,.12)}
+.ef-industrial .hub-ic,.ef-industrial .imp-ic{border-radius:2px;background:var(--ef-acid);color:var(--ef-acid-ink);box-shadow:none;font-family:"Cascadia Code",monospace}
+.ef-industrial .file-count{color:var(--cyan-d);font-family:"Cascadia Code",monospace}
+.ef-industrial .form-actions .btn.primary.submit-main{box-shadow:0 10px 24px rgba(160,190,30,.18)}
+.ef-industrial .mat-block{border:1px solid var(--line);border-radius:2px;background:var(--panel2)}
+.ef-industrial .mat-panel{border-left:3px solid var(--ef-orange)}
+.ef-industrial .mat-tag,.ef-industrial .mat-part{border-radius:2px;background:var(--panel);border-color:var(--line)}
+.ef-industrial .mat-cat{border:1px solid var(--line);border-radius:2px;background:var(--panel2)}
+.ef-industrial .mat-group{border:1px solid var(--line);border-radius:2px;background:var(--panel2)}
+.ef-industrial .mat-cat-sec-hd{border-left:3px solid var(--ef-orange);color:var(--text2)}
+
+/* ---------- 设置卡片 / 图鉴 / 开关 ---------- */
+.ef-industrial .grid-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ef-industrial .dcard{
+  position:relative;padding:18px 19px;overflow:hidden;border:1px solid var(--line);border-radius:2px;clip-path:none;background:var(--panel);box-shadow:none;
+  transition:border-color .16s;
+}
+.ef-industrial .dcard:hover{border-color:var(--line2)}
+.ef-industrial .dcard::before{content:"";position:absolute;left:0;top:0;width:30px;height:2px;background:var(--ef-orange)}
+.ef-industrial .dcard.ef-boot-card::before{width:52px;background:var(--ef-acid)}
+.ef-industrial .dcard.guide-card{border-color:var(--line);background:linear-gradient(145deg,var(--panel2),var(--panel) 58%)}
+.ef-industrial .dcard h3{margin:0 0 8px;color:var(--text);font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-size:15px;font-weight:800;line-height:1.5;letter-spacing:.04em}
+.ef-industrial .dcard p{margin:0 0 12px;color:var(--text2);font-size:12.5px;line-height:1.86}
+.ef-industrial .dcard p b{color:var(--text);font-weight:700}
+.ef-industrial .dcard .hint{margin:10px 0 0;color:var(--text3);font-size:11px;line-height:1.75}
+.ef-industrial .dcard .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ef-industrial .guide-quick{border:1px solid var(--line);border-radius:2px;background:var(--panel)}
+.ef-industrial .guide-quick summary{color:var(--text2);font-weight:650}
+.ef-industrial .advanced{margin-top:14px;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:2px;background:var(--panel)}
+.ef-industrial .advanced summary{padding:13px 16px;color:var(--text2);font:700 10px/1.5 "Cascadia Code","Microsoft YaHei UI",monospace;letter-spacing:.08em;text-transform:uppercase}
+.ef-industrial .advanced[open] summary{border-bottom:1px solid var(--line);background:var(--panel2);color:var(--text)}
+.ef-industrial .advanced .grid-cards{padding:14px}
+.ef-industrial .ef-boot-card{background:linear-gradient(140deg,var(--panel) 54%,var(--panel2))}
+.ef-setting-control{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:2px;background:var(--panel2)}
+.ef-setting-control>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ef-setting-control strong{color:var(--text);font-size:12.5px;font-weight:700}
+.ef-setting-control span{color:var(--text3);font:600 10px/1.5 "Cascadia Code","Microsoft YaHei UI",monospace}
+.ef-switch{position:relative;flex:none;width:48px;height:26px;padding:0;border:1px solid var(--line2);border-radius:2px;background:var(--ef-input);cursor:pointer;transition:background .18s,border-color .18s}
+.ef-switch i{position:absolute;left:3px;top:3px;width:18px;height:18px;background:var(--text3);clip-path:polygon(0 0,100% 0,100% 78%,78% 100%,0 100%);transition:transform .18s,background .18s}
+.ef-switch.is-on{background:var(--ef-acid);border-color:var(--ef-acid)}
+.ef-switch.is-on i{transform:translateX(22px);background:#101506}
+.ef-switch:focus-visible{outline:2px solid var(--ef-orange);outline-offset:2px}
+.ef-industrial .art-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;margin-top:10px}
+.ef-industrial .art-cell{position:relative;border:1px solid var(--line);border-radius:2px;background:var(--panel2);overflow:hidden;transition:border-color .16s,transform .16s}
+.ef-industrial .art-cell:hover{border-color:var(--line2);transform:translateY(-2px)}
+.ef-industrial .art-cell.on{border-color:var(--ef-orange);box-shadow:0 0 0 1px var(--ef-orange)}
+.ef-industrial .art-cell-img{height:112px;background-position:center 38%}
+.ef-industrial .art-cell-no{top:7px;left:7px;border-radius:1px;background:rgba(6,11,12,.78);color:var(--ef-acid);font:700 8.5px/1.3 "Cascadia Code",monospace;letter-spacing:.09em;padding:2px 5px}
+.ef-industrial .art-cell-name{padding:8px 9px;color:var(--text2);font-size:11.5px;letter-spacing:.025em}
+.ef-industrial .art-cell.on .art-cell-name{color:var(--text);font-weight:700}
+.ef-industrial .art-cell-custom .art-cell-no{background:var(--ef-orange);color:#160c06}
+.ef-industrial .art-cell-del{border-radius:1px;font-family:"Cascadia Code",monospace}
+.ef-industrial .todo-privacy{border:1px solid var(--line);border-left:3px solid var(--ef-orange);border-radius:2px;background:var(--amber-l)}
+.ef-industrial .mat-spec,.ef-industrial .mat-dept,.ef-industrial .cal-indep{border-radius:2px;background:var(--panel2);border-color:var(--line)}
+
+/* ---------- 公共组件：弹窗、抽屉、通知、灯光箱 ---------- */
+.ef-industrial .mask{background:rgba(3,8,9,.72);backdrop-filter:blur(6px)}
+.ef-industrial .modal{
+  border:1px solid var(--line2);border-top:3px solid var(--ef-orange);border-radius:2px;background:var(--panel);color:var(--text);
+  box-shadow:0 34px 100px rgba(0,0,0,.6);overflow:hidden;
+}
+.ef-industrial .modal-hd{padding:16px 20px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.ef-industrial .modal-hd h3{margin:0;color:var(--text);font-size:15px;font-weight:800;letter-spacing:.045em}
+.ef-industrial .modal-x{width:30px;height:30px;border:1px solid transparent;border-radius:2px;background:transparent;color:var(--text2);cursor:pointer}
+.ef-industrial .modal-x:hover{border-color:var(--line2);background:var(--panel);color:var(--ef-orange)}
+.ef-industrial .modal-bd{padding:18px 20px;color:var(--text2);line-height:1.8}
+.ef-industrial .modal-ft{padding:13px 20px;border-top:1px solid var(--line);background:var(--panel2)}
+.ef-industrial .drawer{border-left:1px solid var(--line2);background:var(--panel);box-shadow:-32px 0 90px rgba(0,0,0,.5)}
+.ef-industrial .drawer-hd{padding:17px 20px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.ef-industrial .drawer-hd h2{color:var(--text);font-size:17px;letter-spacing:.045em}
+.ef-industrial .drawer-bd{padding:18px 20px;background:var(--panel)}
+.ef-industrial .drawer-ft{padding:13px 20px;border-top:1px solid var(--line);background:var(--panel2)}
+.ef-industrial .toast,[data-theme="light"] .ef-industrial .toast{
+  border:1px solid rgba(215,255,63,.38);border-radius:2px;background:#101719;color:#f0f1da;
+  box-shadow:0 18px 46px rgba(0,0,0,.5);font:600 12px/1.55 "Microsoft YaHei UI",sans-serif;letter-spacing:.025em;
+}
+.ef-industrial .progress{background:rgba(3,8,9,.78);backdrop-filter:blur(7px)}
+.ef-industrial .pg-card{border:1px solid var(--line2);border-top:3px solid var(--ef-acid);border-radius:2px;background:var(--panel);box-shadow:0 28px 80px rgba(0,0,0,.56)}
+.ef-industrial .pg-card h3{color:var(--text);font-size:15px;letter-spacing:.04em}
+.ef-industrial .pg-track{height:5px;border-radius:0;background:var(--panel2);overflow:hidden}
+.ef-industrial .pg-fill{border-radius:0;background:linear-gradient(90deg,var(--ef-orange),var(--ef-acid))}
+.ef-industrial .pg-card p{color:var(--text2);font:600 11px/1.6 "Cascadia Code","Microsoft YaHei UI",monospace}
+.ef-industrial .art-lb{border-radius:2px}
+.ef-industrial .art-lb-inner img{border:1px solid var(--line2);border-radius:2px}
+.ef-industrial .art-lb-bar{font-family:"Cascadia Code",monospace;letter-spacing:.08em}
+.ef-industrial .wm-avatar{border-radius:2px!important}
+.ef-industrial .wm-body,.ef-industrial .ann-item,.ef-industrial .rec-card{border-radius:2px!important}
+.ef-industrial .rec-card{background:var(--panel);border-color:var(--line)}
+.ef-industrial .rec-card:hover{border-color:var(--ef-orange);box-shadow:0 10px 30px rgba(0,0,0,.18)}
+
+/* ---------- 页脚 ---------- */
+.ef-industrial .ft{
+  margin:18px 0 0;padding:15px 0 0;border-top:1px solid var(--line);color:var(--text3);text-align:left;
+  font:500 10.5px/1.9 "Cascadia Code","Microsoft YaHei UI",monospace;letter-spacing:.035em;background:none;
+}
+.ef-industrial .ft .ft-code{color:var(--ef-orange);font-weight:700;letter-spacing:.08em}
+.ef-industrial .ft a{color:var(--text2);text-decoration:none;border-bottom:1px solid var(--line2)}
+
+/* ==========================================================================
+   IGNITION SEQUENCE · 重工开机动画
+   ========================================================================== */
+html.ef-booting,html.ef-booting body{overflow:hidden!important}
+.ef-boot{
+  position:fixed;inset:0;z-index:99999;display:block;overflow:hidden;background:#030708;color:#f2efe0;cursor:pointer;
+  opacity:0;pointer-events:none;transition:opacity .38s ease;
+  font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;text-align:left;letter-spacing:.02em;
+}
+.ef-boot.is-open{opacity:1;pointer-events:auto}
+.ef-boot.is-leaving{opacity:0;pointer-events:none}
+.ef-boot[hidden]{display:none}
+.ef-boot::after{
+  content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
+  background:radial-gradient(460px circle at var(--mx,50%) var(--my,50%),rgba(215,255,63,.055),transparent 64%);
+}
+.ef-boot-media{position:absolute;inset:0;z-index:1;background:#05090a;opacity:0;transition:opacity .55s ease}
+.ef-boot.has-video .ef-boot-media{opacity:1}
+.ef-boot-media video{display:block;width:100%;height:100%;object-fit:cover;object-position:center 50%;filter:brightness(.74) contrast(1.12) saturate(.92);transform:scale(1.045);transition:transform 9s linear}
+.ef-boot.is-open.has-video .ef-boot-media video{transform:scale(1)}
+.ef-boot-fallback{position:absolute;inset:0;z-index:0;overflow:hidden;background:radial-gradient(circle at 50% 48%,#243029 0,#0d1718 28%,#05090a 68%)}
+.ef-bf-ring{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);border-radius:50%;aspect-ratio:1/1;pointer-events:none}
+.ef-bf-ring-a{width:min(64vw,640px);border:1px dashed rgba(215,255,63,.24);animation:efBootSpin 26s linear infinite}
+.ef-bf-ring-b{width:min(42vw,400px);border:2px solid rgba(215,255,63,.3);border-left-color:var(--ef-orange);border-right-color:var(--ef-orange);animation:efBootSpin 10s linear infinite reverse}
+.ef-bf-core{position:absolute;left:50%;top:45%;width:min(16vw,108px);aspect-ratio:1/1;transform:translate(-50%,-50%) rotate(45deg);background:linear-gradient(135deg,#ffb15e,#ff6b1d);box-shadow:0 0 100px 25px rgba(255,125,44,.42),inset 0 0 26px rgba(255,241,194,.55);animation:efBootPulse 1.6s ease-in-out infinite}
+.ef-bf-scan{position:absolute;left:0;right:0;top:45%;height:1px;background:linear-gradient(90deg,transparent,rgba(215,255,63,.75),transparent);animation:efBootScan 2.5s ease-in-out infinite}
+.ef-boot-shade{
+  position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 38%,rgba(3,7,8,.55) 100%),linear-gradient(180deg,rgba(3,6,7,.8) 0,rgba(3,6,7,.08) 23%,transparent 62%,rgba(3,6,7,.95) 100%);
+}
+.ef-boot-top{
+  position:absolute;z-index:5;left:38px;right:38px;top:30px;display:flex;align-items:center;justify-content:space-between;gap:18px;
+  font:700 8.5px/1.5 "Cascadia Code",Consolas,monospace;letter-spacing:.16em;color:rgba(229,233,216,.68);text-transform:uppercase;
+}
+.ef-boot-id{display:flex;align-items:center;gap:9px;min-width:0;white-space:nowrap}
+.ef-boot-id b{color:#f0eedb;font-weight:800;letter-spacing:.18em}
+.ef-boot-sigil{position:relative;flex:none;width:16px;height:16px;background:var(--ef-acid);clip-path:polygon(0 0,100% 0,100% 70%,70% 100%,0 100%)}
+.ef-boot-sigil::after{content:"";position:absolute;left:4px;top:4px;width:5px;height:5px;background:#111719}
+.ef-boot-code{color:rgba(215,255,63,.76);white-space:nowrap}
+.ef-boot-bottom{position:absolute;z-index:5;left:42px;right:42px;bottom:52px;display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+.ef-boot-title{min-width:0}
+.ef-boot-title small{display:block;margin-bottom:11px;color:var(--ef-acid);font:700 9px/1.4 "Cascadia Code",Consolas,monospace;letter-spacing:.22em}
+.ef-boot-title strong{display:block;color:#f6f2e3;font-family:"Bahnschrift","Microsoft YaHei UI","PingFang SC",sans-serif;font-size:clamp(34px,4.8vw,70px);font-weight:900;line-height:1.06;letter-spacing:.075em;text-shadow:0 4px 34px rgba(0,0,0,.72);white-space:nowrap}
+.ef-boot-title em{margin:0 .12em;color:var(--ef-orange);font-style:normal;font-weight:500;letter-spacing:-.06em}
+.ef-boot-skip{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:38px;margin-bottom:6px;padding:9px 15px;
+  border:1px solid rgba(240,238,225,.4);border-radius:2px;background:rgba(8,13,14,.5);color:#f0eee1;cursor:pointer;backdrop-filter:blur(8px);
+  font:700 10px/1.2 "Cascadia Code","Microsoft YaHei UI",monospace;letter-spacing:.12em;transition:background .18s,color .18s,border-color .18s;
+}
+.ef-boot-skip kbd{padding:3px 5px;border:1px solid rgba(240,238,225,.36);border-radius:1px;background:transparent;color:inherit;font:700 8px/1 "Cascadia Code",monospace;letter-spacing:.08em}
+.ef-boot-skip:hover,.ef-boot-skip:focus-visible{outline:none;background:var(--ef-acid);border-color:var(--ef-acid);color:#0c1105}
+.ef-boot-skip:hover kbd,.ef-boot-skip:focus-visible kbd{border-color:rgba(12,17,5,.38);color:#0c1105}
+.ef-boot-progress{position:absolute;left:0;right:0;bottom:0;z-index:7;height:3px;background:rgba(255,255,255,.11)}
+.ef-boot-progress i{display:block;width:100%;height:100%;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,var(--ef-orange),#ffb24f 35%,var(--ef-acid));box-shadow:0 0 16px rgba(215,255,63,.55)}
+.ef-boot-scan{
+  position:absolute;inset:0;z-index:4;pointer-events:none;opacity:.4;mix-blend-mode:multiply;
+  background:repeating-linear-gradient(180deg,transparent 0 3px,rgba(0,0,0,.2) 3px 4px);
+}
+@keyframes efBootSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+@keyframes efBootPulse{0%,100%{opacity:.78;box-shadow:0 0 80px 16px rgba(255,125,44,.34),inset 0 0 22px rgba(255,241,194,.45)}50%{opacity:1;box-shadow:0 0 132px 34px rgba(255,125,44,.58),inset 0 0 25px rgba(255,241,194,.75)}}
+@keyframes efBootScan{0%,100%{opacity:0;transform:translateY(-150px)}20%,80%{opacity:.65}50%{transform:translateY(150px)}}
+@keyframes efPulse{0%,100%{opacity:.45}50%{opacity:1}}
+
+/* ==========================================================================
+   响应式：窄桌面 → 横向骨白顶栏 → 手机紧凑工业布局
+   ========================================================================== */
+@media(max-width:1240px){
+  .ef-industrial .app{grid-template-columns:214px minmax(0,1fr);gap:19px;padding:18px 18px 28px}
+  .ef-rail{top:18px;height:calc(100vh - 36px)}
+  .ef-rail .hdr{padding:21px 15px 14px}
+  .ef-rail .brand h1{font-size:23px}
+  .ef-rail .brand p{font-size:10.5px}
+  .ef-rail .brand .mark{width:38px;height:38px}
+  .ef-rail-status{margin-left:13px;margin-right:13px}
+  .ef-rail .tab{font-size:12.5px;padding-left:14px}
+  .ef-rail .tab.active{padding-left:17px}
+  .ef-rail-foot{padding-left:13px;padding-right:13px;letter-spacing:.04em}
+  .ef-telemetry>span:last-child,.ef-telemetry .ef-tm-sep{display:none}
+  .hero-inner{padding:32px 33px 29px}
+  .hero-corner{right:26px;bottom:25px;font-size:70px}
+  .stat{padding-left:14px;padding-right:12px}
+}
+@media(max-width:1040px){
+  .ef-industrial .app{grid-template-columns:192px minmax(0,1fr);gap:16px;padding:15px 15px 26px}
+  .ef-rail{top:15px;height:calc(100vh - 30px);min-height:570px}
+  .ef-rail .brand{gap:9px}
+  .ef-rail .brand .mark{width:34px;height:34px}
+  .ef-rail .brand .mark::before{inset:8px 7px}
+  .ef-rail .brand h1{font-size:21px}
+  .ef-rail .brand p{font-size:10.5px;margin-top:8px}
+  .ef-rail .tab{padding-top:8px;padding-bottom:8px;font-size:12px}
+  .ef-industrial .stats{gap:8px}
+  .ef-industrial .stat{padding:13px 11px 12px}
+  .ef-industrial .stat .v{font-size:25px}
+  .ef-industrial .hero{min-height:232px}
+  .ef-industrial .hero-corner{font-size:60px;right:22px}
+  .ef-industrial .quickbar .qb-state{display:none}
+}
+@media(max-width:860px){
+  .ef-industrial .app{display:block;max-width:none;padding:0 0 calc(26px + env(safe-area-inset-bottom));min-height:100vh}
+  .ef-rail{
+    position:sticky;top:0;z-index:60;display:flex;flex-direction:column;width:100%;height:auto;min-height:0;max-height:none;overflow:hidden;
+    clip-path:none;border-radius:0;box-shadow:0 9px 32px rgba(0,0,0,.3);
+  }
+  .ef-rail::before{position:absolute;left:0;right:0;top:0;z-index:5;height:4px}
+  .ef-rail::after{display:none}
+  .ef-rail .hdr{padding:13px 16px 9px}
+  .ef-rail .brand{align-items:center;gap:10px}
+  .ef-rail .brand .mark{width:31px;height:31px}
+  .ef-rail .brand .mark::before{inset:7px 6px}
+  .ef-rail .brand-kicker{display:none}
+  .ef-rail .brand h1{flex-direction:row;align-items:baseline;gap:8px;font-size:20px;letter-spacing:.05em}
+  .ef-rail .brand h1 span{font-size:8.5px;letter-spacing:.22em}
+  .ef-rail .brand p{display:none}
+  .ef-rail-status{display:none}
+  .ef-rail .tabs{
+    flex:none;flex-direction:row;flex-wrap:nowrap;align-items:stretch;gap:2px;width:100%;padding:0 8px 6px;overflow-x:auto;overflow-y:hidden;
+    scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+  }
+  .ef-rail .tabs::-webkit-scrollbar{display:none}
+  .ef-rail .tab{
+    flex:0 0 auto;width:auto;min-height:34px;padding:7px 11px;overflow:visible;border-left:0;border-bottom:2px solid transparent;border-radius:0;
+    font-size:12px;scroll-snap-align:start;text-overflow:clip;
+  }
+  .ef-rail .tab::before{display:none}
+  .ef-rail .tab.active{padding-left:11px;border-left-color:transparent;border-bottom-color:var(--ef-orange);background:var(--rail-active-bg)}
+  .ef-rail .tab.active::after{display:none}
+  .ef-rail .tab .bell-dot{right:4px;margin-top:-8px}
+  .ef-rail-foot{display:none}
+  .ef-stage{gap:11px;padding:10px 13px 0}
+  .ef-commandbar{min-height:0;margin:0;padding:0 0 8px;flex-wrap:nowrap;align-items:flex-start}
+  .ef-telemetry{display:none}
+  .ef-commandbar .hdr-actions{width:100%;justify-content:flex-start;flex-wrap:wrap;gap:3px}
+  .ef-commandbar .hdr-actions .btn.sm{padding:5px 8px;font-size:10.8px;min-height:29px}
+  .ef-commandbar .hdr-actions .badge{min-height:24px;padding:3px 7px;font-size:8.5px}
+  .ef-industrial .hero{min-height:228px;margin-bottom:0}
+  .ef-industrial .hero-inner{padding:28px 24px 26px;max-width:100%}
+  .ef-industrial .hero-art{background-position:center 48%;opacity:.86}
+  .ef-industrial .hero h2{font-size:34px}
+  .ef-industrial .hero-corner{font-size:58px;right:19px;bottom:21px}
+  .ef-industrial .grid-cards{grid-template-columns:1fr}
+  .ef-industrial .dcard{grid-column:1/-1!important}
+}
+@media(max-width:760px){
+  .ef-industrial .hero{min-height:222px}
+  .ef-industrial .hero::after{background:linear-gradient(90deg,rgba(6,11,12,.97) 0%,rgba(6,11,12,.87) 42%,rgba(6,11,12,.42) 100%),linear-gradient(180deg,rgba(6,11,12,.2),transparent 32%,rgba(6,11,12,.64) 100%)}
+  .ef-industrial .hero-inner{padding:24px 19px 23px}
+  .ef-industrial .hero-kicker{font-size:8px;letter-spacing:.13em}
+  .ef-industrial .hero h2{margin-top:12px;font-size:29px;letter-spacing:.04em}
+  .ef-industrial .ef-h2-en{font-size:8px;margin-left:8px;padding:4px 6px;transform:translateY(-4px);letter-spacing:.16em}
+  .ef-industrial .hero p{margin-top:11px;font-size:12px;line-height:1.8;max-width:330px}
+  .ef-industrial .ef-desk-only{display:none}
+  .ef-industrial .hero-meta{margin-top:17px;gap:8px;font-size:7.5px;letter-spacing:.07em}
+  .ef-industrial .hero-corner,.ef-industrial .hero-art-tag{display:none}
+  .ef-industrial .stats{gap:8px}
+  .ef-industrial .stat{padding:12px 11px 11px}
+  .ef-industrial .stat .k{font-size:9px;letter-spacing:.035em}
+  .ef-industrial .stat .v{font-size:24px;margin-top:5px}
+  .ef-industrial .quickbar{gap:5px;padding:9px 10px}
+  .ef-industrial .quickbar .qb-label{flex:1 1 100%;margin-bottom:1px}
+  .ef-industrial .quickbar .btn.sm{padding:5px 8px;font-size:10.8px}
+  .ef-industrial .quickbar .qb-state{display:none}
+  .ef-industrial .quickbar>span[style]{display:none}
+  .ef-industrial .panel-pad{padding:15px 14px}
+  .ef-industrial .panel h2{font-size:16px}
+  .ef-industrial .toolbar{padding:10px;gap:7px}
+  .ef-industrial .toolbar .inp,.ef-industrial .toolbar .sel{flex:1 1 135px;min-height:36px;height:36px;font-size:12px}
+  .ef-industrial .bulkbar{padding:8px 10px;gap:6px}
+  .ef-industrial .bulkbar .btn{min-height:30px;padding:5px 8px;font-size:10.8px}
+  .ef-industrial .tbl th{padding:9px 10px}
+  .ef-industrial .tbl td{padding:10px}
+  .ef-industrial .dcard{padding:16px 15px}
+  .ef-industrial .dcard h3{font-size:14.5px}
+  .ef-industrial .advanced .grid-cards{padding:10px}
+  .ef-industrial .art-picker{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ef-industrial .art-cell-img{height:106px}
+  .ef-industrial .ft{padding:14px 4px 0;font-size:9.5px;line-height:1.85;text-align:left}
+  /* 表单：保留 v41 手机易填逻辑，只换色与边角 */
+  .ef-industrial .form-steps{border-radius:2px;padding:8px 9px;font-size:11px}
+  .ef-industrial .form-actions{padding:11px 10px!important;gap:7px!important}
+  .ef-industrial .form-actions .btn{min-height:38px}
+  .ef-industrial .form-actions .btn.primary.submit-main{min-height:47px;font-size:13.5px}
+  .ef-industrial .money-field .fin{padding-right:117px}
+  .ef-industrial .import-hub{padding:12px;border-radius:2px}
+  .ef-industrial .toast{border-radius:2px!important;bottom:18px}
+  .ef-industrial .modal{border-radius:2px}
+  .ef-industrial .modal-bd{padding:16px}
+  .ef-industrial .drawer-ft{gap:6px}
+}
+@media(max-width:540px){
+  .ef-industrial .ef-rail .brand h1{font-size:18px;gap:6px}
+  .ef-industrial .ef-rail .brand h1 span{font-size:7.5px;letter-spacing:.16em}
+  .ef-rail .brand .mark{width:27px;height:27px}
+  .ef-rail .brand .mark::before{inset:6px 5px}
+  .ef-rail .brand .mark::after{width:4px;height:4px}
+  .ef-rail .hdr{padding:11px 12px 8px}
+  .ef-rail .tabs{padding-left:4px;padding-right:4px}
+  .ef-rail .tab{padding:7px 9px;font-size:11.5px}
+  .ef-rail .tab.active{padding-left:9px}
+  .ef-stage{padding:8px 9px 0;gap:9px}
+  .ef-commandbar .hdr-actions{gap:2px}
+  .ef-commandbar .hdr-actions .btn.sm{padding:4px 7px;font-size:10.3px;min-height:29px}
+  .ef-commandbar .hdr-actions .badge{padding:2px 6px;font-size:8px}
+  .ef-industrial .hero{min-height:218px}
+  .ef-industrial .hero h2{font-size:27px}
+  .ef-industrial .hero-meta{font-size:7px}
+  .ef-industrial .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ef-industrial .stat .v{font-size:22px}
+  .ef-setting-control{padding:9px 10px;gap:9px}
+  .ef-setting-control strong{font-size:12px}
+  .ef-industrial .form-actions .btn{flex:1 1 calc(50% - 7px)}
+  .ef-industrial .form-actions .btn.primary.submit-main{flex:1 1 100%}
+  .ef-industrial .draft-tip{flex:1 1 100%;text-align:center}
+}
+@media(max-width:370px){
+  .ef-industrial .hero h2{font-size:24px}
+  .ef-industrial .hero p{font-size:11.5px}
+  .ef-industrial .quickbar .btn.sm{padding:5px 7px;font-size:10.2px}
+  .ef-industrial .stat .v{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){
+  .ef-industrial *,.ef-industrial *::before,.ef-industrial *::after{scroll-behavior:auto!important}
+  .ef-stage>.page{animation:none!important}
+  .ef-industrial .hero-art{transition:none}
+  .ef-industrial .btn,.ef-industrial .stat,.ef-industrial .art-cell{transition:none}
+  .ef-signal,.ef-telemetry .ef-live,.ef-bf-ring,.ef-bf-core,.ef-bf-scan{animation:none!important}
+  .ef-boot-media video{transition:none;transform:none}
+}
+/* 仅在屏幕上隐藏的打印容器，保持原逻辑；打印时移除工业背景与导航 */
+@media print{
+  html.ef-booting,html.ef-booting body{overflow:visible!important}
+  body.ef-industrial{background:#fff!important}
+  .art-layer,.ef-boot,.ef-rail,.ef-commandbar,.drawer,.mask,.modal,.toast,.progress{display:none!important}
+  .ef-industrial .app{display:block!important;padding:0!important;max-width:none!important}
+}

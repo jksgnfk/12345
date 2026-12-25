@@ -3,18 +3,14 @@
  * /api/ 共享数据接口完全不拦截（必须实时、绝不缓存）；file:// 协议下不会注册本脚本。
  * 「日程 · 待办」数据存于本机 localStorage['daily-planner-v1']，本脚本不读取、不转发其任何内容。
  */
-var CACHE = 'cy-web-v40';
+var CACHE = 'cy-web-v42';
 var CORE = [
-  './', './index.html', './app.js', './zip.js', './matspec.js', './visual.js', './world.js', './calendar.js', './guide.js',
+  './', './index.html', './endfield.css', './todo-endfield.css', './boot.js', './app.js', './zip.js', './matspec.js', './visual.js', './world.js', './calendar.js', './guide.js',
   './todo.html', './使用说明书.html', './manifest.webmanifest', './icon.svg', './多端使用方案.html'
 ];
 var ART = [
-  './art/ak-01.jpg', './art/ak-02.jpg', './art/ak-03.jpg', './art/ak-04.webp',
-  './art/ak-05.jpg', './art/ak-06.webp', './art/ak-07.webp', './art/ak-08.jpg',
-  './art/ak-09.jpg', './art/ak-10.jpg', './art/ak-11.jpg', './art/ak-12.jpg',
-  './art/ak-13.jpg', './art/ak-14.jpg', './art/ak-15.jpg', './art/ak-16.jpg',
-  './art/ak-17.jpg', './art/ak-18.jpg', './art/ak-19.jpg', './art/ak-20.jpg',
-  './art/ak-21.jpg', './art/ak-22.jpg'
+  './art/ef-01.webp', './art/ef-02.webp', './art/ef-03.webp',
+  './art/ef-boot-web.mp4', './art/ef-boot-poster.jpg', './art/ef-furnace.mp3'
 ];
 
 self.addEventListener('install', function (e) {

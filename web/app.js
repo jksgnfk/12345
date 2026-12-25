@@ -1829,7 +1829,7 @@
       ['当前阶段', stageLabel(r)], ['提交时间', fmtDate(r.createdAt)], ['备注', r.note || '—']
     ];
     var html = '<h2>报销单 · ' + esc(r.reason || '单据') + '</h2>' +
-      '<div class="ps-meta">宸阳书院 PRTS 报销系统 · 打印时间 ' + esc(new Date().toLocaleString('zh-CN')) + '</div>' +
+      '<div class="ps-meta">宸阳书院 · 熔炉终端报销系统 · 打印时间 ' + esc(new Date().toLocaleString('zh-CN')) + '</div>' +
       '<table><tbody>' + kv.map(function (x) {
         return '<tr><th>' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>';
       }).join('') + '</tbody></table>';
@@ -1840,7 +1840,7 @@
       }).join('');
     }
     var mats = countMats(r);
-    html += '<div class="ps-foot">共 ' + mats + ' 份材料（材料本体请通过「一键导出」单独下载归档）· 本单据由 PRTS 报销系统生成</div>';
+    html += '<div class="ps-foot">共 ' + mats + ' 份材料（材料本体请通过「一键导出」单独下载归档）· 本单据由熔炉终端报销系统生成</div>';
     $('printSheet').innerHTML = html;
     try { window.print(); } catch (e) { toast('无法调用打印，请检查浏览器设置'); }
     toast('已打开打印预览');
@@ -2133,9 +2133,10 @@
     var n = 0; Object.keys(formFiles).forEach(function (k) { n += (formFiles[k] || []).length; });
     return n;
   }
-  /* ---------- 报销端批量导入文件 ----------
-   * 允许一次拖入 / 选择多个文件，按文件名关键词自动归入对应材料板块；
-   * 无法识别或单份板块已满时归入「其他（备用）」。总数受 MAX_FILES 限制。 */
+  /* ---------- 报销端便捷导入 ----------
+   * 所有入口共用一条导入管线：拖入文件/文件夹、选择文件/文件夹、拍照、粘贴图片。
+   * 先校验格式、空文件、15 MB 单文件上限与 30 份总量；再用 SHA-256 对全文去重。
+   * 文件名或文件夹路径命中关键词时自动归类；归错可用卡片内下拉框直接调整。 */
   var MAT_HINTS = [
     { key: 'invoice', re: /(发票|票据|invoice|fapiao|receipt)/i },
     { key: 'plan', re: /(策划|预算|方案|plan|budget|proposal)/i },
@@ -2145,79 +2146,340 @@
     { key: 'claim', re: /(领用|清单|claim|checklist)/i }
   ];
   var MAX_ONE_FILE = 15 * 1024 * 1024;   // 单文件 15 MB，避免浏览器内存压力
+  var MAX_SCAN_ENTRIES = 600;            // 拖入超大文件夹时最多扫描的文件数，避免页面卡顿
+  var formImportBusy = false, formImportGen = 0, impProgTimer = null;
+  var formPreviewUrls = {};
   function classifyMat(name) {
     for (var i = 0; i < MAT_HINTS.length; i++) if (MAT_HINTS[i].re.test(name)) return MAT_HINTS[i].key;
     return 'other';
   }
-  function pickMatKey(name) {
-    var want = classifyMat(name);
+  function pickMatKey(sourceName) {
+    var want = classifyMat(sourceName);
     var m = activeMats().find(function (x) { return x.key === want; });
     if (!m) return 'other';
     if (!m.multiple && (formFiles[want] || []).length) return 'other';
     return want;
   }
-  function addFormFile(key, file) {
-    return file.arrayBuffer().then(function (buf) {
-      var fkey = uid();
-      return putFile(fkey, new Uint8Array(buf)).then(function () {
-        var ext = guessExt(file.name) || 'bin';
-        var arr = formFiles[key] || (formFiles[key] = []);
-        arr.push({
-          name: file.name, ext: ext, size: buf.byteLength,
-          type: /^(png|jpg|jpeg|gif|webp|bmp|avif)$/i.test(ext) ? 'image' : 'file',
-          key: fkey, path: '', fileID: '', _buf: new Uint8Array(buf)
+  function fmtBytes(n) {
+    n = Math.max(0, Number(n) || 0);
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+    return (n / 1048576).toFixed(1) + ' MB';
+  }
+  function formPreviewUrl(f) {
+    if (!f || typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return '';
+    if (!/^(png|jpg|jpeg|gif|webp|bmp)$/i.test(String(f.ext || ''))) return '';
+    if (formPreviewUrls[f.key]) return formPreviewUrls[f.key];
+    try {
+      var type = /^jpe?g$/i.test(f.ext) ? 'image/jpeg' : 'image/' + f.ext;
+      var url = URL.createObjectURL(new Blob([toUint8(f._buf)], { type: type }));
+      formPreviewUrls[f.key] = url;
+      return url;
+    } catch (e) { return ''; }
+  }
+  function revokeFormPreview(f) {
+    if (!f || !formPreviewUrls[f.key]) return;
+    try { URL.revokeObjectURL(formPreviewUrls[f.key]); } catch (e) { }
+    delete formPreviewUrls[f.key];
+  }
+  function revokeFormPreviews() {
+    Object.keys(formPreviewUrls).forEach(function (k) {
+      try { URL.revokeObjectURL(formPreviewUrls[k]); } catch (e) { }
+    });
+    formPreviewUrls = {};
+  }
+  function emptyImportResult(total) {
+    return { total: total || 0, added: 0, dup: 0, unsupported: 0, oversize: 0, empty: 0, ignored: 0,
+      limit: 0, single: 0, failed: 0, byKey: {}, note: '' };
+  }
+  function setImportProgress(done, total, name) {
+    var box = $('fImportProgress'), bar = $('fImportBar'), txt = $('fImportText'), pctEl = $('fImportPct'), track = $('fImportTrack');
+    if (!box) return;
+    box.hidden = false;
+    var pct = total ? Math.round(Math.max(0, Math.min(done, total)) * 100 / total) : 0;
+    if (bar) bar.style.width = pct + '%';
+    if (track) track.setAttribute('aria-valuenow', String(pct));
+    if (pctEl) pctEl.textContent = pct + '%';
+    if (txt) txt.textContent = done < total
+      ? ('正在导入 ' + (done + 1) + ' / ' + total + ' · ' + (name || '文件'))
+      : ('已处理 ' + total + ' / ' + total + ' 份');
+  }
+  function hideImportProgress(fast) {
+    clearTimeout(impProgTimer);
+    impProgTimer = setTimeout(function () {
+      var box = $('fImportProgress'); if (box) box.hidden = true;
+    }, fast ? 350 : 1300);
+  }
+  function clearImportUI() {
+    clearTimeout(impProgTimer);
+    var p = $('fImportProgress'), s = $('fImportSummary');
+    if (p) p.hidden = true;
+    if (s) { s.hidden = true; s.textContent = ''; s.className = 'import-summary'; }
+  }
+  function importResultMessage(res) {
+    var parts = [];
+    Object.keys(res.byKey).forEach(function (k) { parts.push((MATNAME[k] || k) + ' ×' + res.byKey[k]); });
+    var msg = res.added ? ('已添加 ' + res.added + ' 份' + (parts.length ? '：' + parts.join('、') : '')) : '未添加新文件';
+    var skips = [];
+    if (res.dup) skips.push('重复内容 ' + res.dup + ' 份');
+    if (res.unsupported) skips.push('格式不支持 ' + res.unsupported + ' 份');
+    if (res.oversize) skips.push('超过 15 MB ' + res.oversize + ' 份');
+    if (res.empty) skips.push('空文件 ' + res.empty + ' 份');
+    if (res.ignored) skips.push('系统/隐藏文件 ' + res.ignored + ' 份');
+    if (res.single) skips.push('该板块仅单份 ' + res.single + ' 份');
+    if (res.limit) skips.push('超出 ' + MAX_FILES + ' 份上限 ' + res.limit + ' 份');
+    if (res.failed) skips.push('读取或保存失败 ' + res.failed + ' 份');
+    if (skips.length) msg += '；已跳过：' + skips.join('、');
+    if (res.note) msg += '（' + res.note + '）';
+    return msg;
+  }
+  function showImportSummary(res) {
+    var el = $('fImportSummary'); if (!el) return;
+    var msg = importResultMessage(res);
+    var skipped = res.dup + res.unsupported + res.oversize + res.empty + res.ignored + res.single + res.limit + res.failed;
+    el.textContent = msg;
+    el.className = 'import-summary' + ((!res.added || skipped) ? ' warn' : '');
+    el.hidden = false;
+    toast(msg);
+  }
+  async function collectEntries(reader) {
+    var out = [];
+    while (out.length < MAX_SCAN_ENTRIES) {
+      var batch = await new Promise(function (resolve) {
+        try { reader.readEntries(function (items) { resolve(items || []); }, function () { resolve([]); }); }
+        catch (e) { resolve([]); }
+      });
+      if (!batch.length) break;
+      out.push.apply(out, batch);
+    }
+    return out;
+  }
+  /* 拖入文件夹：用 webkitGetAsEntry 只取文件条目，保留相对路径供归类，不读取目录外的内容。 */
+  function collectDroppedFiles(dt) {
+    try {
+      var roots = [];
+      Array.from(dt.items || []).forEach(function (it) {
+        if (it.kind !== 'file' || typeof it.webkitGetAsEntry !== 'function') return;
+        var entry = it.webkitGetAsEntry();
+        if (entry) roots.push(entry);
+      });
+      if (!roots.length) return Promise.resolve({ files: Array.from(dt.files || []), truncated: false });
+      var out = [];
+      function walk(entry) {
+        if (!entry || out.length >= MAX_SCAN_ENTRIES) return Promise.resolve();
+        if (entry.isFile) {
+          return new Promise(function (resolve) {
+            try {
+              entry.file(function (f) {
+                try { f._rel = entry.fullPath || f.name; } catch (e) { }
+                out.push(f); resolve();
+              }, function () { resolve(); });
+            } catch (e) { resolve(); }
+          });
+        }
+        if (entry.isDirectory) {
+          return collectEntries(entry.createReader()).then(function (entries) {
+            return entries.reduce(function (p, child) {
+              return p.then(function () { return out.length < MAX_SCAN_ENTRIES ? walk(child) : null; });
+            }, Promise.resolve());
+          });
+        }
+        return Promise.resolve();
+      }
+      return roots.reduce(function (p, r) { return p.then(function () { return walk(r); }); }, Promise.resolve()).then(function () {
+        return { files: out, truncated: out.length >= MAX_SCAN_ENTRIES };
+      });
+    } catch (e) {
+      return Promise.resolve({ files: Array.from((dt && dt.files) || []), truncated: false });
+    }
+  }
+  function mimeImageExt(type) {
+    var m = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp' };
+    return m[String(type || '').toLowerCase()] || '';
+  }
+  /* 剪贴板图片通常叫 image.png；改成可读且唯一的文件名，保留原文件名的粘贴项不改。 */
+  function normalizePastedFile(f, index, count) {
+    var generic = !f.name || /^(image|blob)(\s*\(\d+\))?\.(png|jpe?g|gif|webp|bmp)$/i.test(f.name);
+    if (!generic) return f;
+    var ext = mimeImageExt(f.type) || String(guessExt(f.name) || '').toLowerCase();
+    if (!ext) return f;
+    var d = new Date();
+    var stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+    try {
+      return new File([f], '粘贴图片-' + stamp + (count > 1 ? '-' + (index + 1) : '') + '.' + ext,
+        { type: f.type || ('image/' + ext), lastModified: d.getTime() });
+    } catch (e) { return f; }
+  }
+  /* 统一导入管线。opts.targetKey 指定板块（卡片拖放 / 分板块选择文件）；不传则自动归类。 */
+  function importFormFiles(rawFiles, opts) {
+    opts = opts || {};
+    if (formImportBusy) { toast('正在导入上一批材料，请稍候'); return Promise.resolve(null); }
+    var files = Array.from(rawFiles || []);
+    if (!files.length) { toast('没有发现可导入的文件'); return Promise.resolve(null); }
+    formImportBusy = true;
+    var gen = formImportGen;
+    clearTimeout(impProgTimer);
+    var summaryEl = $('fImportSummary'); if (summaryEl) summaryEl.hidden = true;
+    var res = emptyImportResult(files.length), candidates = [];
+    files.forEach(function (f) {
+      var nm = String(f.name || '');
+      if (/^(thumbs\.db|desktop\.ini)$/i.test(nm) || /^(\.|~\$)/.test(nm)) { res.ignored++; return; }
+      var ext = String(guessExt(nm) || '').toLowerCase();
+      if (!ext || !ALLOW_EXT[ext]) { res.unsupported++; return; }
+      if (!f.size) { res.empty++; return; }
+      if (f.size > MAX_ONE_FILE) { res.oversize++; return; }
+      candidates.push(f);
+    });
+    if (opts.truncated) res.note = '文件夹内容较多，仅扫描前 ' + MAX_SCAN_ENTRIES + ' 项';
+    setImportProgress(0, candidates.length, candidates[0] ? candidates[0].name : '');
+    return Promise.resolve().then(async function () {
+      var seen = {};
+      var existing = [];
+      Object.keys(formFiles).forEach(function (k) { (formFiles[k] || []).forEach(function (f) { existing.push(f); }); });
+      var digests = await Promise.all(existing.map(function (f) { return digestOf(f); }));
+      digests.forEach(function (d, i) { if (d && !seen[d]) seen[d] = existing[i].name; });
+      for (var i = 0; i < candidates.length; i++) {
+        if (gen !== formImportGen) break;
+        var file = candidates[i];
+        setImportProgress(i, candidates.length, file.name);
+        if (totalFormFiles() >= MAX_FILES) { res.limit += candidates.length - i; break; }
+        try {
+          var key, src = file.webkitRelativePath || file._rel || file.name;
+          if (opts.targetKey) {
+            var mat = activeMats().find(function (m) { return m.key === opts.targetKey; });
+            if (!mat) { res.failed++; continue; }
+            if (!mat.multiple && (formFiles[mat.key] || []).length) { res.single++; continue; }
+            key = mat.key;
+          } else key = pickMatKey(src);
+          var buf = await file.arrayBuffer();
+          if (!buf || !buf.byteLength) { res.empty++; continue; }
+          var bytes = new Uint8Array(buf);
+          var digest = await digestOf({ _buf: bytes });
+          if (digest && seen[digest]) { res.dup++; continue; }
+          var fkey = uid();
+          await putFile(fkey, bytes);
+          var ext = String(guessExt(file.name) || 'bin').toLowerCase();
+          var stored = {
+            name: file.name, ext: ext, size: bytes.byteLength,
+            type: /^(png|jpg|jpeg|gif|webp|bmp|avif)$/i.test(ext) ? 'image' : 'file',
+            key: fkey, path: '', fileID: '', _buf: bytes, _sha: digest
+          };
+          (formFiles[key] || (formFiles[key] = [])).push(stored);
+          if (digest) seen[digest] = stored.name;
+          res.added++; res.byKey[key] = (res.byKey[key] || 0) + 1;
+          renderFormMats();
+        } catch (e) { res.failed++; }
+      }
+      setImportProgress(candidates.length, candidates.length, '');
+    }).catch(function (e) {
+      res.failed++; res.note = (res.note ? res.note + '；' : '') + '导入中断：' + ((e && e.message) || '未知错误');
+    }).then(function () {
+      formImportBusy = false;
+      if (gen !== formImportGen) return res;
+      renderFormMats();
+      showImportSummary(res);
+      hideImportProgress(!res.added);
+      return res;
+    });
+  }
+  function onBulkFiles(fileList) { return importFormFiles(fileList, {}); }
+  function bindBulkDrop() {
+    var hub = $('fBulkDrop'), mats = $('fMats');
+    if (hub) {
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        hub.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; hub.classList.add('over'); });
+      });
+      ['dragleave', 'drop'].forEach(function (ev) {
+        hub.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); hub.classList.remove('over'); });
+      });
+      hub.addEventListener('drop', function (e) {
+        collectDroppedFiles(e.dataTransfer).then(function (batch) {
+          if (!batch.files.length) { toast('未发现可导入的文件'); return; }
+          return importFormFiles(batch.files, { truncated: batch.truncated });
         });
       });
-    });
-  }
-  function onBulkFiles(fileList) {
-    var files = Array.from(fileList || []).filter(function (f) {
-      var ext = String(guessExt(f.name) || '').toLowerCase();
-      if (ext && !ALLOW_EXT[ext]) { toast('已跳过不支持的文件：' + f.name + '（.' + ext + '）'); return false; }
-      if (f.size > MAX_ONE_FILE) { toast('已跳过超大文件：' + f.name + '（单文件上限 15 MB）'); return false; }
-      if (!f.size) { toast('已跳过空文件：' + f.name); return false; }
-      return true;
-    });
-    if (!files.length) return;
-    var free = MAX_FILES - totalFormFiles();
-    if (free <= 0) { toast('已达 ' + MAX_FILES + ' 份上限，请先移除部分文件'); return; }
-    var use = files.slice(0, free), skipped = files.length - use.length;
-    (async function () {
-      for (var i = 0; i < use.length; i++) await addFormFile(pickMatKey(use[i].name), use[i]);
-      renderFormMats();
-      toast('已导入 ' + use.length + ' 份报销文件' +
-        (skipped ? '（超出 ' + MAX_FILES + ' 份上限，忽略 ' + skipped + ' 份）' : ''));
-    })().catch(function (e) { toast('导入失败：' + (e && e.message ? e.message : '读取错误')); });
-  }
-  function bindBulkDrop() {
-    var box = $('fBulkDrop');
-    if (!box) return;
-    ['dragenter', 'dragover'].forEach(function (ev) {
-      box.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); box.classList.add('over'); });
-    });
-    ['dragleave', 'drop'].forEach(function (ev) {
-      box.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); box.classList.remove('over'); });
-    });
-    box.addEventListener('drop', function (e) {
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) onBulkFiles(e.dataTransfer.files);
-    });
+    }
+    if (mats) {
+      mats.addEventListener('dragover', function (e) {
+        var block = e.target && e.target.closest ? e.target.closest('.mat-block[data-mat-key]') : null;
+        if (!block || !mats.contains(block)) return;
+        e.preventDefault(); e.stopPropagation();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        Array.prototype.forEach.call(mats.querySelectorAll('.mat-block.over'), function (b) { if (b !== block) b.classList.remove('over'); });
+        block.classList.add('over');
+      });
+      mats.addEventListener('dragleave', function (e) {
+        var block = e.target && e.target.closest ? e.target.closest('.mat-block[data-mat-key]') : null;
+        if (block && !block.contains(e.relatedTarget)) block.classList.remove('over');
+      });
+      mats.addEventListener('drop', function (e) {
+        var block = e.target && e.target.closest ? e.target.closest('.mat-block[data-mat-key]') : null;
+        if (!block || !mats.contains(block)) return;
+        e.preventDefault(); e.stopPropagation();
+        Array.prototype.forEach.call(mats.querySelectorAll('.mat-block.over'), function (b) { b.classList.remove('over'); });
+        var key = block.dataset.matKey;
+        collectDroppedFiles(e.dataTransfer).then(function (batch) {
+          if (!batch.files.length) { toast('未发现可导入的文件'); return; }
+          return importFormFiles(batch.files, { targetKey: key, truncated: batch.truncated });
+        });
+      });
+    }
     /* 防止拖到页面其它区域时浏览器直接打开文件、离开当前页 */
     document.addEventListener('dragover', function (e) { e.preventDefault(); });
-    document.addEventListener('drop', function (e) { e.preventDefault(); });
+    document.addEventListener('drop', function (e) {
+      e.preventDefault();
+      Array.prototype.forEach.call(document.querySelectorAll('.import-hub.over,.mat-block.over'), function (b) { b.classList.remove('over'); });
+    });
+    /* 粘贴截图/复制的图片文件：仅提交页处理；输入框里粘贴普通文字保持浏览器默认行为。 */
+    document.addEventListener('paste', function (e) {
+      if (currentTab !== 'submit' || !$('fMats')) return;
+      var dt = e.clipboardData; if (!dt) return;
+      var files = [];
+      Array.from(dt.items || []).forEach(function (it) {
+        if (it.kind !== 'file' || typeof it.getAsFile !== 'function') return;
+        var f = it.getAsFile(); if (f) files.push(f);
+      });
+      if (!files.length && dt.files && dt.files.length) files = Array.from(dt.files);
+      if (!files.length) return;
+      var t = e.target, types = Array.from(dt.types || []);
+      var editable = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      if (editable && types.indexOf('text/plain') >= 0 && dt.getData('text/plain')) return;
+      e.preventDefault();
+      files = files.map(function (f, i) { return normalizePastedFile(f, i, files.length); });
+      importFormFiles(files, {});
+    });
   }
 
   function renderFormMats() {
-    $('fMats').innerHTML = activeMats().map(function (m) {
+    var mats = activeMats();
+    $('fMats').innerHTML = mats.map(function (m) {
       var list = formFiles[m.key] || [];
-      return '<div class="mat-block"><div class="mat-hd">' +
-        '<div class="n">' + esc(MATNAME[m.key] || m.key) +
-        (m.required ? '<span class="must">必交</span>' : '<span class="opt">选交</span>') +
-        (m.multiple ? '<span class="opt">可多份</span>' : '<span class="opt">仅单份</span>') + '</div>' +
-        '<label class="btn ghost sm file-btn">选择文件<input type="file" data-mat="' + esc(m.key) + '" ' +
-        (m.multiple ? 'multiple' : '') + ' hidden accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"></label></div>' +
-        '<div class="chips">' + (list.length ? list.map(function (f, i) {
-          return '<span class="chip"><span>' + esc(f.name) + '</span><b data-act="delMat" data-key="' + esc(m.key) + '" data-i="' + i + '">×</b></span>';
-        }).join('') : '<span class="t-sub">未选择</span>') + '</div></div>';
+      var status = list.length
+        ? '<span class="mat-status ok">✓ 已选 ' + list.length + ' 份</span>'
+        : (m.required ? '<span class="mat-status req">待添加</span>' : '<span class="mat-status">未添加</span>');
+      var body = list.length
+        ? '<div class="mat-files">' + list.map(function (f, i) {
+            var url = formPreviewUrl(f);
+            var thumb = url
+              ? '<button type="button" class="mat-thumb" data-act="previewFormMat" data-key="' + esc(m.key) + '" data-i="' + i + '" aria-label="预览大图：' + esc(f.name) + '" title="点击预览大图"><img src="' + url + '" alt="" draggable="false"></button>'
+              : '<span class="mat-file-ico" aria-hidden="true">' + esc(String(f.ext || 'file').toUpperCase().slice(0, 4)) + '</span>';
+            var move = mats.length > 1
+              ? '<select class="mat-move" data-move-key="' + esc(m.key) + '" data-move-i="' + i + '" aria-label="调整「' + esc(f.name) + '」的分类" title="分类不对？可直接调整">' +
+                mats.map(function (x) { return '<option value="' + esc(x.key) + '"' + (x.key === m.key ? ' selected' : '') + '>' + esc(MATNAME[x.key] || x.key) + '</option>'; }).join('') + '</select>'
+              : '';
+            return '<div class="mat-file">' + thumb +
+              '<div class="mat-file-info"><div class="mat-file-name" title="' + esc(f.name) + '">' + esc(f.name) + '</div>' +
+              '<div class="mat-file-meta"><span>' + esc(String(f.ext || '').toUpperCase()) + ' · ' + fmtBytes(f.size) + '</span>' + move + '</div></div>' +
+              '<button type="button" class="mat-remove" data-act="delMat" data-key="' + esc(m.key) + '" data-i="' + i + '" aria-label="移除：' + esc(f.name) + '" title="移除">×</button></div>';
+          }).join('') + '</div>'
+        : '<div class="mat-empty">' + (m.required ? '<span class="mat-empty-req">必交项，尚未上传</span>' : '<span>暂无文件</span>') +
+          '<span class="mat-empty-tip">可把文件拖到本卡片，或点右上角「选择文件」；分类不对可随时调整</span></div>';
+      return '<div class="mat-block' + (list.length ? ' has-file' : '') + '" data-mat-key="' + esc(m.key) + '"><div class="mat-hd">' +
+        '<div class="n">' + esc(MATNAME[m.key] || m.key) + status +
+        (m.multiple ? '' : '<span class="opt">仅单份</span>') + '</div>' +
+        '<label class="btn ghost sm file-btn">' + (list.length ? '继续添加' : '选择文件') + '<input type="file" data-mat="' + esc(m.key) + '" ' +
+        (m.multiple ? 'multiple' : '') + ' hidden accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"></label></div>' +
+        body + '</div>';
     }).join('');
     var n = totalFormFiles();
     $('fCount').textContent = '已选 ' + n + ' / ' + MAX_FILES + ' 份';
@@ -2362,6 +2624,9 @@
   }
 
   function resetForm() {
+    formImportGen++;
+    revokeFormPreviews();
+    clearImportUI();
     formFiles = {};
     var ck = $('fCheck'); if (ck) { ck.hidden = true; ck.innerHTML = ''; ck.className = 'form-check'; }
     $('fReason').value = ''; $('fTotal').value = ''; $('fTotalFmt').textContent = '¥0.00';
@@ -2372,41 +2637,39 @@
   function onMatFiles(input) {
     var key = input.dataset.mat;
     var files = Array.from(input.files || []);
+    input.value = '';
     if (!files.length) return;
-    var mat = activeMats().find(function (m) { return m.key === key; });
-    var cur = formFiles[key] || (formFiles[key] = []);
-    if (mat && !mat.multiple && cur.length > 0) { toast('该项仅支持单份'); input.value = ''; return; }
-    var free = MAX_FILES - totalFormFiles();
-    if (free <= 0) { toast('已达 ' + MAX_FILES + ' 份上限'); input.value = ''; return; }
-    var use = files.slice(0, mat && !mat.multiple ? 1 : free);
-    (async function () {
-      var added = 0;
-      for (var i = 0; i < use.length; i++) {
-        var file = use[i];
-        var fext = String(guessExt(file.name) || 'bin').toLowerCase();
-        if (!ALLOW_EXT[fext]) { toast('已跳过不支持的文件：' + file.name); continue; }
-        if (!file.size) { toast('已跳过空文件：' + file.name); continue; }
-        if (file.size > MAX_ONE_FILE) { toast('已跳过超大文件：' + file.name + '（单文件上限 15 MB）'); continue; }
-        var buf = await file.arrayBuffer();
-        if (!buf.byteLength) { toast('已跳过空文件：' + file.name); continue; }
-        var fkey = uid();
-        await putFile(fkey, new Uint8Array(buf));
-        var ext = fext;
-        cur.push({
-          name: file.name, ext: ext, size: buf.byteLength,
-          type: /^(png|jpg|jpeg|gif|webp|bmp|avif)$/i.test(ext) ? 'image' : 'file',
-          key: fkey, path: '', fileID: '', _buf: new Uint8Array(buf)
-        });
-        added++;
-      }
-      input.value = '';
-      renderFormMats();
-      toast('已添加 ' + added + ' 份材料' + (files.length > use.length ? '（超出上限部分已忽略）' : ''));
-    })().catch(function (e) { toast('读取文件失败：' + e.message); });
+    return importFormFiles(files, { targetKey: key });
+  }
+  /* 分类调整只移动引用，不重复写文件，也不改动已经填好的表单内容。 */
+  function moveFormMat(key, i, to) {
+    var from = formFiles[key] || [], f = from[i];
+    if (!f) return;
+    var target = activeMats().find(function (m) { return m.key === to; });
+    if (!target || to === key) { renderFormMats(); return; }
+    if (!target.multiple && (formFiles[to] || []).length) {
+      toast('「' + (MATNAME[to] || to) + '」仅支持单份，请先移除原有文件');
+      renderFormMats(); return;
+    }
+    from.splice(i, 1);
+    (formFiles[to] || (formFiles[to] = [])).push(f);
+    renderFormMats();
+    toast('已调整到「' + (MATNAME[to] || to) + '」');
+  }
+  function previewFormMat(key, i) {
+    var f = (formFiles[key] || [])[i];
+    if (!f) return;
+    var url = formPreviewUrl(f);
+    if (!url) { toast('该文件暂不支持图片预览'); return; }
+    $('modalTitle').textContent = f.name + ' · ' + fmtBytes(f.size);
+    $('modalBody').innerHTML = '<div class="mat-pv-wrap"><img src="' + url + '" alt="' + esc(f.name) + ' 的预览图"></div>';
+    $('modalFoot').innerHTML = '<button class="btn ghost" data-act="modalClose">关闭</button>';
+    openModal();
   }
   function delMat(key, i) {
     var arr = formFiles[key] || [];
     var f = arr[i]; if (!f) return;
+    revokeFormPreview(f);
     if (f.key) delFile(f.key);
     arr.splice(i, 1); renderFormMats();
   }
@@ -2422,6 +2685,7 @@
   }
   function submitForm() {
     if (submitting) { toast('正在提交，请勿重复点击'); return; }
+    if (formImportBusy) { toast('材料仍在导入，请稍候再提交'); return; }
     if (!state.user) { toast('请先完成身份登记'); openLogin(); return; }
     var reason = ($('fReason').value || '').trim();
     var total = parseFloat($('fTotal').value) || 0;
@@ -3398,7 +3662,7 @@
   }
 
   /* ---------- 背景音乐（全部用户可用 / 默认关闭 / 可添加自己的 MP3） ----------
-   * 曲目 = 站内默认 bgm.mp3 + 用户在本机添加的 MP3。自备曲目以 Blob 存 IndexedDB，
+   * 曲目 = 站内原创默认曲《铁砧与炉火》+ 用户在本机添加的 MP3。自备曲目以 Blob 存 IndexedDB，
    * 用 Object URL 播放，不上传、不进入 state、不参与导出与多端同步。
    * 每次打开页面都是关闭状态，必须点「♪ 背景音乐」或曲目才播放；不自动续播。 */
   var K_BGM = 'cy_web_v2_bgm';
@@ -3559,7 +3823,7 @@
     /* 载入曲目时统一停播：任何入口都保证“默认关闭、需点击才播放” */
     var a0 = bgmEnsure(); if (a0) { try { a0.pause(); } catch (e) { } }
     bgmOn = false; bgmSrcId = '';
-    bgmTracks = [{ id: 'site', name: '孤星 Lone Trail（站内）', url: './bgm.mp3', builtin: true }];
+    bgmTracks = [{ id: 'site', name: '铁砧与炉火（本站原创）', url: './art/ef-furnace.mp3', builtin: true }];
     var pref = bgmPref();
     bgmCurId = typeof pref.cur === 'string' ? pref.cur : 'site';
     return bgmDbAll().then(function (recs) {
@@ -3712,8 +3976,8 @@
         case 'exportSel': exportRecords(state.records.filter(function (r) { return selected.has(r.id); })); break;
         case 'exportAll': exportRecords(currentExportList()); break;
         case 'submitForm': submitForm(); break;
-        case 'submitReset': resetForm(); toast('表单已重置'); break;
-        case 'checkForm': checkForm().then(function (res) {
+        case 'submitReset': if (formImportBusy) { toast('材料正在导入，请稍候再重置'); break; } resetForm(); toast('表单已重置'); break;
+        case 'checkForm': if (formImportBusy) { toast('材料仍在导入，请稍候再校验'); break; } checkForm().then(function (res) {
           toast(res.ok ? (res.warns.length ? '校验通过，但有 ' + res.warns.length + ' 项提醒' : '校验通过：材料齐全且格式合规')
             : ('发现 ' + res.problems.length + ' 项必改问题'));
         }); break;
@@ -3721,6 +3985,7 @@
         case 'useDraft': draftApply(); break;
         case 'clearDraft': draftClear(); toast('草稿已清除'); break;
         case 'delMat': delMat(el.dataset.key, Number(el.dataset.i)); break;
+        case 'previewFormMat': e.stopPropagation(); previewFormMat(el.dataset.key, Number(el.dataset.i)); break;
         case 'delDrawerMat': delDrawerMat(el.dataset.k, Number(el.dataset.i)); break;
         case 'withdraw': withdrawRec(); break;
         case 'resubmit': resubmitRec(); break;
@@ -3793,8 +4058,9 @@
     else if (t.id === 'hFilter' || t.id === 'hYear') { filterSaveOne(t.id); renderHistory(); }
     else if (t.id === 'aFilter') { filterSaveOne(t.id); renderAudit(); }
     else if (t.id === 'fType' || t.id === 'fClothing') renderFormMats();
+    else if (t.dataset.moveKey) { var mvTo = t.value; var mvKey = t.dataset.moveKey, mvI = Number(t.dataset.moveI); t.value = mvKey; moveFormMat(mvKey, mvI, mvTo); }
     else if (t.dataset.mat) onMatFiles(t);
-    else if (t.id === 'fBulkFile' && t.files && t.files.length) { onBulkFiles(t.files); t.value = ''; }
+    else if ((t.id === 'fBulkFile' || t.id === 'fFolderFile') && t.files && t.files.length) { onBulkFiles(t.files); t.value = ''; }
     else if (t.id === 'fCameraFile' && t.files && t.files.length) { onBulkFiles(t.files); t.value = ''; }
     else if (t.id === 'drawerAddFile') onDrawerFiles(t);
     else if (t.id === 'drawerCameraFile' && t.files && t.files.length) { onDrawerFiles(t); t.value = ''; }

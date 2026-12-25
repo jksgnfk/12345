@@ -1,0 +1,87 @@
+/* 熔炉终端 v42：本机日程待办也统一为 TALOS—II 重工界面（覆盖旧 IP 主题，不改任何待办数据与功能） */
+html[data-ip]{
+  color-scheme:dark;
+  --bg:#080c0d; --bg2:#111719; --panel:rgba(17,23,25,.96); --panel-solid:#111719;
+  --line:#283539; --line-strong:#3a4b4f; --text:#f1eee2; --dim:#a9b6b3; --faint:#788986;
+  --accent:#d7ff3f; --accent-soft:rgba(215,255,63,.11); --accent-glow:rgba(215,255,63,.26);
+  --accent-line:rgba(215,255,63,.44); --accent-bg:rgba(215,255,63,.05); --ip2:#ff7d2c;
+  --red:#ff6660; --red-soft:rgba(255,102,96,.13); --red-line:rgba(255,102,96,.42);
+  --green:#89e6ad; --green-soft:rgba(137,230,173,.11); --green-line:rgba(137,230,173,.36);
+  --yellow:#ffc04d; --yellow-soft:rgba(255,192,77,.12); --yellow-line:rgba(255,192,77,.4);
+  --purple:#bdaaff; --purple-soft:rgba(189,170,255,.13);
+}
+html[data-mode="alert"][data-ip]{
+  --accent:#ff6a61; --accent-soft:rgba(255,106,97,.13); --accent-glow:rgba(255,106,97,.32);
+  --accent-line:rgba(255,106,97,.48); --accent-bg:rgba(255,106,97,.06);
+}
+html[data-ip] body{
+  color:var(--text);
+  background:
+    radial-gradient(900px 550px at 90% -4%,rgba(255,125,44,.12),transparent 64%),
+    radial-gradient(760px 500px at 3% 98%,rgba(215,255,63,.05),transparent 65%),
+    linear-gradient(135deg,#070b0c,#0c1214 52%,#080c0d);
+  background-attachment:fixed;
+  font-family:"MiSans","HarmonyOS Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  letter-spacing:.012em;
+}
+html[data-ip] .bg-hex{
+  background:
+    linear-gradient(rgba(190,215,205,.04) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(190,215,205,.04) 1px,transparent 1px),
+    radial-gradient(ellipse at 72% -12%,rgba(255,125,44,.12),transparent 58%) !important;
+  background-size:46px 46px,46px 46px,auto !important;
+}
+html[data-ip] .scanlines,html[data-ip] .vignette{display:none !important}
+html[data-ip] .sigils,html[data-ip] #ipBtn{display:none !important}
+html[data-ip] .topbar{
+  margin-top:14px;padding:15px 19px 14px;border:1px solid rgba(255,255,255,.1);border-top:3px solid var(--accent);
+  border-radius:0;clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);
+  background:linear-gradient(115deg,#151d20 0%,#101618 58%,#171d18 100%) !important;
+  box-shadow:0 16px 34px rgba(0,0,0,.34);
+}
+html[data-ip] .brand h1{font-weight:900;letter-spacing:.05em;color:var(--text)}
+html[data-ip] .brand-sub{color:#ff9a5b !important;font-family:"Cascadia Code",Consolas,monospace;font-size:9px;letter-spacing:.15em}
+html[data-ip] .clock,html[data-ip] .greeting{color:var(--text2,#a9b6b3)}
+html[data-ip] .hud-btn,html[data-ip] .top-right button{
+  border-color:#344449 !important;border-radius:0 !important;color:#c8d2cd !important;background:#0c1214 !important;
+}
+html[data-ip] .hud-btn:hover{color:#101505 !important;border-color:var(--accent) !important;background:var(--accent) !important}
+html[data-ip] .quickbar,html[data-ip] .quick-jump{
+  border-radius:0 !important;border-color:#283539 !important;background:rgba(13,19,21,.9) !important;
+}
+html[data-ip] .card,html[data-ip] .panel,html[data-ip] .day,html[data-ip] .cal-cell,html[data-ip] .task,
+html[data-ip] .qb-item,html[data-ip] .quickbar button,html[data-ip] .agenda-item,html[data-ip] .modal,
+html[data-ip] .list-item,html[data-ip] section,html[data-ip] .box{
+  border-radius:0 !important;
+  border-color:#283539 !important;
+  background:rgba(17,23,25,.92) !important;
+  color:var(--text);
+  box-shadow:none;
+}
+html[data-ip] input,html[data-ip] select,html[data-ip] textarea{
+  border-radius:0 !important;border-color:#35464a !important;background:#0a1012 !important;color:var(--text) !important;
+}
+html[data-ip] input:focus,html[data-ip] select:focus,html[data-ip] textarea:focus{border-color:#ff7d2c !important;box-shadow:0 0 0 3px rgba(255,125,44,.15) !important;outline:none}
+html[data-ip] .add-btn,html[data-ip] button.primary,html[data-ip] .btn.primary{
+  border-radius:0 !important;border-color:var(--accent) !important;background:var(--accent) !important;color:#0b1004 !important;font-weight:800;
+}
+html[data-ip] .add-btn:hover,html[data-ip] button.primary:hover,html[data-ip] .btn.primary:hover{background:#ff8d3f !important;border-color:#ff8d3f !important}
+html[data-ip] .cal-cell.today,html[data-ip] .today-btn,html[data-ip] .day.today{border-color:var(--ip2) !important;box-shadow:inset 0 0 0 1px var(--ip2);border-radius:0 !important}
+html[data-ip] .cal-cell.active,html[data-ip] .day.selected,html[data-ip] .nav-btn.active{
+  background:rgba(215,255,63,.09) !important;border-color:var(--accent) !important;color:var(--accent) !important;
+}
+html[data-ip] .warn-stripe{
+  background:repeating-linear-gradient(-45deg,#d7ff3f 0 10px,#111719 10px 20px) !important;opacity:.95;
+}
+html[data-ip] a{color:#d7ff3f}
+html[data-ip] ::selection{background:#d7ff3f;color:#0b1004}
+html[data-ip] .cy-local-banner{
+  border-radius:0 !important;border-color:#4b4324 !important;background:#16180e !important;color:#d8ddc0 !important;
+}
+html[data-ip] .cy-lb-ic{color:#d7ff3f !important}
+html[data-ip] .cy-lb-tag{background:#d7ff3f !important;color:#0b1004 !important;border-radius:0 !important}
+@media(max-width:700px){
+  html[data-ip] .topbar{margin-top:8px;padding:12px 13px;clip-path:none}
+  html[data-ip] .brand-sub{font-size:8px}
+}
+@media(prefers-reduced-motion:reduce){html[data-ip] *{animation:none !important;transition:none !important}}
