@@ -506,6 +506,7 @@
   /* ---------- 状态与持久化 ---------- */
   var state = { records: [], announcements: [], tombs: {}, user: null, role: null, lastRead: 0 };
   var adminOn = false, adminName = '';   // 管理员登录态：由服务端 HttpOnly 会话凭证确认，本机只缓存显示状态
+  var adminResetBusy = false;
   var selected = new Set(), auditSelected = new Set(), currentId = null, currentTab = 'work', formFiles = {};
   var pgDone = 0, pgTotal = 1, _modalYes = null;
   var _lastIds = { records: null, announcements: null };
@@ -2015,7 +2016,7 @@
   function openModal() { $('modalMask').hidden = false; $('modal').hidden = false; }
   function closeModal() {
     $('modalMask').hidden = true; $('modal').hidden = true;
-    $('modal').classList.remove('wide'); _modalYes = null;
+    $('modal').classList.remove('wide', 'v45-reset-modal'); _modalYes = null;
   }
   /* ---------- 管理员专属登录：名称 + 密钥双重校验，凭据只在服务端比对摘要 ---------- */
   function adminApi(body) { return apiPostTo('./api/admin', body); }
@@ -2023,6 +2024,8 @@
   function applyAdminUI() {
     if (window.CyWorld && window.CyWorld.setAdmin) window.CyWorld.setAdmin(adminOn);
     if (window.CyCalendar && window.CyCalendar.setAdmin) window.CyCalendar.setAdmin(adminOn);
+    var sc = $('adminSecurityCard');
+    if (sc) sc.hidden = !adminOn;
     renderAll();
   }
   /* 最高管理一次解锁、全部功能可用：本机最高管理密钥换发服务端管理员会话。
@@ -2077,6 +2080,65 @@
       adminOn = !!j.admin; adminName = adminOn ? (j.name || '管理员') : '';
       applyAdminUI();
     }).catch(function () { adminOn = false; adminName = ''; applyAdminUI(); });
+  }
+  /* v45 · 最高管理重置管理员登录密码。
+   * 不读取、记录或保存任何口令；提交后立刻清空三个输入框。成功后所有
+   * 管理员会话都会被撤销（包括当前浏览器），必须用新密码重新登录。 */
+  function adminResetOpen() {
+    if (!online.enabled || !adminOn) { toast('请先在线登录最高管理，再重置密码'); return; }
+    $('modal').classList.add('v45-reset-modal');
+    $('modalTitle').textContent = '重置管理员登录密码';
+    $('modalBody').innerHTML =
+      '<p class="hint">此操作仅对当前已验证的最高管理会话开放。为防误触，请再次输入<b>当前管理员密码</b>或<b>最高管理解锁密钥</b>确认身份。</p>' +
+      '<div class="v45-warn"><b>重置后的影响</b><br>新密码立即生效，旧管理员密码失效；所有已登录管理员（包括当前浏览器）都必须重新登录。报销记录、人员与审核员密钥、行事历数据不会改动。</div>' +
+      '<div class="frow"><label class="req" for="admResetProof">当前管理员密码或最高管理解锁密钥</label><input class="fin" id="admResetProof" type="password" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="用于确认本次重置"></div>' +
+      '<div class="frow"><label class="req" for="admResetNew">新管理员密码</label><input class="fin" id="admResetNew" type="password" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="至少 12 个字符"></div>' +
+      '<div class="frow"><label class="req" for="admResetConfirm">再次输入新密码</label><input class="fin" id="admResetConfirm" type="password" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="两次输入必须一致"></div>' +
+      '<p class="hint v45-policy"><b>密码规则</b>：12–128 个字符，首尾不能有空格；不足 16 个字符时，请混合字母、数字、符号中的至少两类，或改用不少于 16 个字符的长口令。不能与初始/当前管理员密码或最高管理解锁密钥相同。本页不保存或记录这些内容，只以加盐摘要形式验证和保存新密码。</p>';
+    $('modalFoot').innerHTML = '<button class="btn ghost" type="button" data-act="modalClose">取消</button>' +
+      '<button class="btn danger" type="button" id="admResetConfirmBtn" data-act="adminResetSubmit">确认重置</button>';
+    openModal();
+  }
+  function adminResetSubmit() {
+    if (adminResetBusy) return;
+    var proofEl = $('admResetProof'), newEl = $('admResetNew'), againEl = $('admResetConfirm');
+    var proof = (proofEl && proofEl.value) || '';
+    var nextRaw = (newEl && newEl.value) || '';
+    var againRaw = (againEl && againEl.value) || '';
+    var proofNorm = proof.trim(), nextNorm = nextRaw.trim();
+    if (!proofNorm) { toast('请输入当前管理员密码或最高管理解锁密钥'); return; }
+    if (!nextRaw) { toast('请输入新管理员密码'); return; }
+    if (nextRaw !== nextRaw.trim()) { toast('新密码首尾不能包含空格'); return; }
+    if (Array.from(nextRaw).length < 12) { toast('新密码至少需要 12 个字符'); return; }
+    if (nextRaw !== againRaw) { toast('两次输入的新密码不一致'); return; }
+    if (nextNorm === proofNorm) { toast('新密码不能与用于确认的当前密码或解锁密钥相同'); return; }
+    adminResetBusy = true;
+    var btn = $('admResetConfirmBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '正在重置…'; }
+    adminApi({ action: 'resetPassword', proof: proof, newPassword: nextRaw }).then(function () {
+      adminResetBusy = false;
+      adminOn = false; adminName = '';
+      if (proofEl) proofEl.value = '';
+      if (newEl) newEl.value = '';
+      if (againEl) againEl.value = '';
+      if (state.role === 'admin') { state.role = null; saveState(); }
+      closeModal(); applyAdminUI();
+      toast('管理员密码已重置，请使用新密码重新登录');
+    }).catch(function (e) {
+      adminResetBusy = false;
+      if (proofEl) proofEl.value = '';
+      if (newEl) newEl.value = '';
+      if (againEl) againEl.value = '';
+      var code = e && e.payload && e.payload.code;
+      if (e && e.status === 403 && code === 'SESSION_REQUIRED') {
+        adminOn = false; adminName = '';
+        if (state.role === 'admin') { state.role = null; saveState(); }
+        closeModal(); applyAdminUI();
+      } else if (btn) {
+        btn.disabled = false; btn.textContent = '确认重置';
+      }
+      toast('重置失败：' + (e && e.message ? e.message : '请稍后重试'));
+    });
   }
 
   function confirmDialog(title, text, onYes) {
@@ -3958,6 +4020,8 @@
         case 'loginSubmit': loginSubmit(); break;
         case 'adminOpen': adminOpen(); break;
         case 'adminLogin': adminLogin(); break;
+        case 'adminResetOpen': adminResetOpen(); break;
+        case 'adminResetSubmit': adminResetSubmit(); break;
         case 'logout': logout(); break;
         case 'modalClose': closeModal(); break;
         case 'modalOk': { var f = _modalYes; closeModal(); if (f) f(); break; }

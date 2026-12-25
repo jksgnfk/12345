@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="./art/app-icon-180.png" sizes="180x180">
 <link rel="stylesheet" href="./endfield.css">
 <link rel="stylesheet" href="./v44.css">
+<link rel="stylesheet" href="./v45.css">
 <script src="./boot.js" defer></script>
 <noscript><style>.ef-boot{display:none!important}</style></noscript>
 <style>
@@ -1839,6 +1840,25 @@ v44 重点文件：web/index.html、web/v44.css、web/app.js、web/manifest.webm
           <button class="btn ghost sm" data-act="filterReset">重置各页筛选条件</button>
         </div>
         <p class="hint">筛选条件只记在本机，便于下次进入时保持；点此可一键恢复默认。</p>
+      </section>
+      <section class="dcard v45-sec-card" id="adminSecurityCard" aria-labelledby="adminSecurityTitle" hidden>
+        <div class="v45-sec-head">
+          <div>
+            <div class="v45-kicker">SECURITY CONTROL · 最高管理专用</div>
+            <h3 id="adminSecurityTitle">管理员登录密码</h3>
+          </div>
+          <span class="v45-tag">仅在线管理员会话可见</span>
+        </div>
+        <p>最高管理可以在线重置<b>管理员登录密码</b>。操作时需要再次验证当前管理员密码或最高管理解锁密钥；成功后旧密码失效，所有管理员会话（包括当前浏览器）立即退出，需用新密码重新登录。</p>
+        <div class="v45-facts" aria-label="重置边界">
+          <span>只改管理员登录密码</span>
+          <span>不改报销记录与人员</span>
+          <span>不改审核员 / 角色解锁密钥</span>
+          <span>新密码仅保存加盐摘要</span>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button type="button" class="btn danger sm" data-act="adminResetOpen">重置管理员密码…</button>
+        </div>
       </section>
       <section class="dcard" style="grid-column:1/-1">
         <h3>界面外观 · OPERATOR ARCHIVE</h3>

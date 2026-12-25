@@ -1,0 +1,138 @@
+/* ==========================================================================
+   v45 · 最高管理密码重置
+   仅补充设置卡与确认弹窗的局部样式；沿用 v42 熔炉终端的主题变量。
+   不含外部字体、图片、脚本或网络资源。
+   ========================================================================== */
+.v45-sec-card[hidden] { display: none !important; }
+.ef-industrial .dcard.v45-sec-card {
+  grid-column: 1 / -1;
+  padding: 18px 19px;
+  border-color: color-mix(in srgb, var(--ef-orange) 42%, var(--line));
+  background:
+    linear-gradient(110deg, var(--ef-orange-soft, rgba(255, 125, 44, .12)), transparent 38%),
+    linear-gradient(180deg, var(--panel2), var(--panel));
+}
+.ef-industrial .dcard.v45-sec-card::before {
+  width: 52px;
+  background: var(--ef-orange);
+}
+.v45-sec-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.v45-kicker {
+  margin-bottom: 2px;
+  color: var(--ef-orange);
+  font: 700 9.5px/1.65 "Cascadia Code", "Microsoft YaHei UI", monospace;
+  letter-spacing: .13em;
+}
+.ef-industrial .dcard.v45-sec-card h3 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: .04em;
+}
+.v45-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 25px;
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--ef-orange) 44%, var(--line));
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--ef-orange);
+  font: 700 9.5px/1.5 "Cascadia Code", "Microsoft YaHei UI", monospace;
+  letter-spacing: .035em;
+}
+.v45-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+.v45-facts > span {
+  position: relative;
+  padding: 5px 9px 5px 20px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--text2);
+  font-size: 11px;
+  line-height: 1.65;
+}
+.v45-facts > span::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: var(--ef-orange);
+}
+/* 重置确认弹窗内：警告与规则文本。弹窗本身仍由 endfield.css 控制。 */
+.v45-warn {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--red) 35%, var(--line));
+  border-left: 3px solid var(--red);
+  border-radius: 2px;
+  background: var(--red-l);
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.8;
+}
+.v45-warn b { color: var(--text); }
+.v45-policy {
+  margin: 10px 0 0 !important;
+  padding: 9px 11px;
+  border: 1px dashed var(--line2, var(--line));
+  border-radius: 2px;
+  background: var(--panel2);
+  color: var(--text2) !important;
+  font-size: 11px !important;
+  line-height: 1.8 !important;
+}
+.v45-policy b { color: var(--text); }
+/* 长表单在矮屏/手机上只滚动中间正文，标题和确认按钮始终留在屏内。 */
+.ef-industrial .modal.v45-reset-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+}
+.ef-industrial .modal.v45-reset-modal .modal-hd,
+.ef-industrial .modal.v45-reset-modal .modal-ft { flex: none; }
+.ef-industrial .modal.v45-reset-modal .modal-bd {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+.ef-industrial .modal.v45-reset-modal .modal-ft {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.ef-industrial .modal.v45-reset-modal .modal-ft .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .ef-industrial .dcard.v45-sec-card { padding: 16px 15px; }
+  .v45-facts { display: grid; grid-template-columns: 1fr; }
+  .ef-industrial .modal.v45-reset-modal .modal-ft { padding: 11px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v45-sec-card, .v45-sec-card * { transition: none !important; animation: none !important; }
+}

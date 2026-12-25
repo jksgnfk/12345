@@ -65,6 +65,15 @@ var adminTokens = Object.create(null);
 var ADMIN_FAIL_MAX = 12;
 var ADMIN_FAIL_WINDOW = 15 * 60 * 1000;
 var adminFails = Object.create(null);          // ip -> { count, first }
+/* v45 · 最高管理密码重置。
+ * 初始密码仍由上面的内置摘要校验；一旦最高管理主动重置，新的管理员密码只以
+ * 带随机盐的 scrypt 摘要写入 data/admin-credential.json（不进入静态访问范围）。
+ * 该文件只保护管理员登录，不改 state.json、角色/审核员密钥或任何报销数据。 */
+var ADMIN_CRED_FILE = path.join(DATA_DIR, 'admin-credential.json');
+var ADMIN_PWD_MIN = 12;
+var ADMIN_PWD_MAX = 128;
+var ADMIN_SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64, maxmem: 64 * 1024 * 1024 };
+var adminCredState = { loaded: false, missing: true, rec: null, error: '' };
 /* ---------- 学生会行事历配套材料（第三个独立数据域） ----------
  * 与 state.json 报销数据、calendar.json 行事历审批项目、world.json 公屏全部隔离。
  * 上传采用分片追加 + 原样落盘：服务端不重新压缩、不改写任何一个字节，
@@ -331,6 +340,134 @@ function issueAdmin(res, name) {
       Math.floor(ADMIN_TTL / 1000)
   });
 }
+/* ---------- v45 · 管理员密码凭据（初始摘要 / 重置后的加盐摘要） ---------- */
+function normalizeAdminSecret(v) {
+  var s = String(v == null ? '' : v).trim();
+  try { return s.normalize('NFC'); } catch (e) { return s; }
+}
+function validAdminCredRecord(rec) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return false;
+  return rec.version === 1 && rec.kdf === 'scrypt' &&
+    rec.N === ADMIN_SCRYPT.N && rec.r === ADMIN_SCRYPT.r && rec.p === ADMIN_SCRYPT.p &&
+    typeof rec.salt === 'string' && /^[a-f0-9]{32}$/.test(rec.salt) &&
+    typeof rec.hash === 'string' && /^[a-f0-9]{128}$/.test(rec.hash);
+}
+/* 文件不存在 = 尚未重置，沿用内置初始摘要；文件存在但损坏/不可读 = 失败关闭，
+ * 绝不悄悄回退到初始密码，避免删坏文件就重新打开默认凭据。 */
+function adminCredentialState() {
+  if (adminCredState.loaded) return adminCredState;
+  adminCredState.loaded = true;
+  var raw;
+  try {
+    raw = fs.readFileSync(ADMIN_CRED_FILE, 'utf8');
+  } catch (e) {
+    if (e && e.code === 'ENOENT') {
+      adminCredState.missing = true; adminCredState.rec = null; adminCredState.error = '';
+    } else {
+      adminCredState.missing = false; adminCredState.rec = null; adminCredState.error = '凭据文件不可读';
+    }
+    return adminCredState;
+  }
+  try {
+    var rec = JSON.parse(raw);
+    if (!validAdminCredRecord(rec)) throw new Error('bad credential format');
+    adminCredState.missing = false; adminCredState.rec = rec; adminCredState.error = '';
+  } catch (e) {
+    adminCredState.missing = false; adminCredState.rec = null; adminCredState.error = '凭据文件损坏';
+  }
+  return adminCredState;
+}
+function adminPasswordMatches(input) {
+  var s = normalizeAdminSecret(input), st = adminCredentialState();
+  if (st.missing) return hashEqual(s, ADMIN_KEY_HASH);
+  if (st.error || !st.rec) return false;
+  try {
+    var want = Buffer.from(st.rec.hash, 'hex');
+    var got = crypto.scryptSync(s, Buffer.from(st.rec.salt, 'hex'), ADMIN_SCRYPT.keylen, {
+      N: st.rec.N, r: st.rec.r, p: st.rec.p, maxmem: ADMIN_SCRYPT.maxmem
+    });
+    return got.length === want.length && crypto.timingSafeEqual(got, want);
+  } catch (e) { return false; }
+}
+/* 敏感操作再验证：当前管理员密码，或用于解锁全部功能的最高管理密钥。 */
+function adminProofValid(input) {
+  var s = normalizeAdminSecret(input);
+  var byPassword = adminPasswordMatches(s);
+  var byRoleKey = hashEqual(s, ROLE_ADMIN_HASH);
+  return byPassword || byRoleKey;
+}
+function adminPasswordPolicy(raw) {
+  if (typeof raw !== 'string' || raw !== raw.trim()) return '新密码首尾不能包含空格';
+  var s = normalizeAdminSecret(raw), chars = Array.from(s);
+  if (chars.length < ADMIN_PWD_MIN) return '新密码至少需要 ' + ADMIN_PWD_MIN + ' 个字符';
+  if (chars.length > ADMIN_PWD_MAX) return '新密码最多 ' + ADMIN_PWD_MAX + ' 个字符';
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(s)) return '新密码不能包含控制字符';
+  if (chars.length < 16) {
+    var kinds = 0;
+    if (/[a-z]/.test(s)) kinds++;
+    if (/[A-Z]/.test(s)) kinds++;
+    if (/[0-9]/.test(s)) kinds++;
+    if (/[^A-Za-z0-9]/.test(s)) kinds++;
+    if (kinds < 2) return '新密码不足 16 个字符时，请混合字母、数字或符号中的至少两类（或使用至少 16 个字符的长口令）';
+  }
+  if (adminPasswordMatches(s) || hashEqual(s, ADMIN_KEY_HASH) || hashEqual(s, ROLE_ADMIN_HASH)) {
+    return '新密码不能与初始/当前管理员密码或最高管理解锁密钥相同';
+  }
+  return '';
+}
+function makeAdminCredential(password) {
+  var salt = crypto.randomBytes(16);
+  var hash = crypto.scryptSync(normalizeAdminSecret(password), salt, ADMIN_SCRYPT.keylen, {
+    N: ADMIN_SCRYPT.N, r: ADMIN_SCRYPT.r, p: ADMIN_SCRYPT.p, maxmem: ADMIN_SCRYPT.maxmem
+  });
+  return {
+    version: 1, kdf: 'scrypt', N: ADMIN_SCRYPT.N, r: ADMIN_SCRYPT.r, p: ADMIN_SCRYPT.p,
+    salt: salt.toString('hex'), hash: hash.toString('hex'), updatedAt: Date.now()
+  };
+}
+function writeAdminCredential(rec) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  var tmp = ADMIN_CRED_FILE + '.' + process.pid + '.tmp';
+  var fd = fs.openSync(tmp, 'w', 0o600);
+  try {
+    fs.writeFileSync(fd, JSON.stringify(rec) + '\n', 'utf8');
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+  try { fs.renameSync(tmp, ADMIN_CRED_FILE); }
+  catch (e) { try { fs.unlinkSync(tmp); } catch (ignored) { } throw e; }
+  try { fs.chmodSync(ADMIN_CRED_FILE, 0o600); } catch (e) { }
+}
+function resetAdminPassword(body, res, req) {
+  /* 重置属于高危操作：必须已有真实管理员会话，并再次证明持有当前密码或最高管理密钥。 */
+  if (!adminOk(req)) {
+    return json(res, 403, { ok: false, code: 'SESSION_REQUIRED', msg: '管理员会话已失效，请重新登录后再重置' });
+  }
+  if (adminBlocked(req)) return json(res, 429, { ok: false, msg: '尝试次数过多，请 15 分钟后再试' });
+  var proof = normalizeAdminSecret(body && body.proof);
+  var nextRaw = body && typeof body.newPassword === 'string' ? body.newPassword : '';
+  if (!proof) return json(res, 400, { ok: false, code: 'PROOF_REQUIRED', msg: '请输入当前管理员密码或最高管理解锁密钥' });
+  var policyError = adminPasswordPolicy(nextRaw);
+  if (policyError) return json(res, 400, { ok: false, code: 'WEAK_PASSWORD', msg: policyError });
+  if (!adminProofValid(proof)) {
+    adminMarkFail(req);
+    return json(res, 403, { ok: false, code: 'PROOF_INVALID', msg: '当前管理员密码或最高管理解锁密钥不正确' });
+  }
+  var rec;
+  try {
+    rec = makeAdminCredential(normalizeAdminSecret(nextRaw));
+    writeAdminCredential(rec);
+  } catch (e) {
+    console.error('[cy-web] admin credential write failed: ' + (e && e.code || 'EIO'));
+    return json(res, 500, { ok: false, code: 'CRED_WRITE_FAILED', msg: '新密码保存失败，原密码仍然有效' });
+  }
+  adminCredState.loaded = true; adminCredState.missing = false; adminCredState.rec = rec; adminCredState.error = '';
+  /* 所有已签发的管理员会话（含当前浏览器）立即失效；本机角色密钥不等同于此密码，保持不变。 */
+  Object.keys(adminTokens).forEach(function (t) { delete adminTokens[t]; });
+  delete adminFails[clientKey(req)];
+  return json(res, 200, { ok: true, reset: true, msg: '管理员密码已重置，请重新登录' }, {
+    'Set-Cookie': ADMIN_COOKIE + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
+  });
+}
 function handleAdmin(body, res, req) {
   var action = String((body && body.action) || '');
   if (action === 'status') {
@@ -344,12 +481,13 @@ function handleAdmin(body, res, req) {
       'Set-Cookie': ADMIN_COOKIE + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
     });
   }
+  if (action === 'resetPassword') return resetAdminPassword(body, res, req);
   if (action === 'login') {
     if (adminBlocked(req)) return json(res, 429, { ok: false, msg: '尝试次数过多，请 15 分钟后再试' });
     var n = String((body && body.name) || '').trim();
-    var k = String((body && body.key) || '').trim();
+    var k = normalizeAdminSecret(body && body.key);
     /* 名称与密钥必须同时正确；不区分哪一项出错，避免账号枚举。 */
-    if (!hashEqual(n, ADMIN_NAME_HASH) || !hashEqual(k, ADMIN_KEY_HASH)) {
+    if (!hashEqual(n, ADMIN_NAME_HASH) || !adminPasswordMatches(k)) {
       adminMarkFail(req);
       return json(res, 403, { ok: false, msg: '管理员名称或密钥不正确' });
     }
@@ -360,7 +498,7 @@ function handleAdmin(body, res, req) {
    * 用于「最高管理一次解锁、全部功能可用」（行事历审核 / 客服 / 公屏管理等）。 */
   if (action === 'loginWithRoleKey') {
     if (adminBlocked(req)) return json(res, 429, { ok: false, msg: '尝试次数过多，请 15 分钟后再试' });
-    var rk = String((body && body.key) || '').trim();
+    var rk = normalizeAdminSecret(body && body.key);
     if (!hashEqual(rk, ROLE_ADMIN_HASH)) {
       adminMarkFail(req);
       return json(res, 403, { ok: false, msg: '最高管理密钥不正确' });
