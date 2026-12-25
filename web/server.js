@@ -23,7 +23,10 @@ var STATE_FILE = path.join(DATA_DIR, 'state.json');
 var FILES_DIR = path.join(DATA_DIR, 'files');   // 材料文件本体（跨设备按需取回）
 var PORT = Number(process.env.PORT) || 3000;
 var MAX_BODY = 48 * 1024 * 1024;                // 请求体上限（世界公屏视频以 base64 传输）
-var MAX_FILE = 32 * 1024 * 1024;                // 单份原始字节上限
+var MAX_FILE = 15 * 1024 * 1024;                // 单份原始字节上限（与前端 15 MB 校验一致）
+var MAX_STATE_BODY = 8 * 1024 * 1024;           // /api/state 请求体上限（元数据，不含二进制本体）
+var MAX_RECORDS = 5000, MAX_ANNOUNCEMENTS = 500, MAX_FUTURE_SKEW = 5 * 60 * 1000;
+var TRUST_PROXY = process.env.TRUST_PROXY === '1'; // 仅部署在受信反向代理后时开启，防止伪造 XFF 绕过限流
 var KEY_RE = /^[A-Za-z0-9_-]{1,80}$/;
 /* /api/file 允许回传的展示型媒体类型；其余一律按二进制下载，避免内联脚本风险 */
 var ALLOW_MIME = /^(image\/(png|jpeg|jpg|gif|webp|bmp|avif)|video\/(mp4|webm|ogg|quicktime|x-matroska)|audio\/(mpeg|mp4|ogg|wav)|application\/(pdf|octet-stream|zip))$/i;
@@ -108,36 +111,118 @@ function emptyState() {
   return { rev: 0, records: [], announcements: [], tombs: {}, updatedAt: 0 };
 }
 
-function readState() {
+/* 严格读取：区分「文件不存在（首次启动）」与「文件损坏 / 不可读」。
+ * 损坏时绝不返回空状态去参与合并或写回，避免一次请求把线上全部单据覆盖为空。 */
+function readStateStrict() {
+  var raw;
+  try { raw = fs.readFileSync(STATE_FILE, 'utf8'); }
+  catch (e) {
+    if (e && e.code === 'ENOENT') return { ok: true, state: emptyState(), missing: true };
+    return { ok: false, error: '读取失败：' + (e && e.code || 'EIO') };
+  }
   try {
-    var j = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+    var j = JSON.parse(raw);
+    if (!j || typeof j !== 'object' || Array.isArray(j) ||
+        !Array.isArray(j.records) || !Array.isArray(j.announcements) ||
+        !(j.tombs == null || (typeof j.tombs === 'object' && !Array.isArray(j.tombs)))) {
+      return { ok: false, error: '数据文件结构不完整' };
+    }
     return {
-      rev: num(j.rev),
-      records: Array.isArray(j.records) ? j.records : [],
-      announcements: Array.isArray(j.announcements) ? j.announcements : [],
-      tombs: (j.tombs && typeof j.tombs === 'object' && !Array.isArray(j.tombs)) ? j.tombs : {},
-      updatedAt: num(j.updatedAt)
+      ok: true,
+      state: {
+        rev: Math.max(0, Math.floor(num(j.rev))),
+        records: j.records,
+        announcements: j.announcements,
+        tombs: j.tombs || {},
+        updatedAt: num(j.updatedAt)
+      }
     };
-  } catch (e) { return emptyState(); }
+  } catch (e) { return { ok: false, error: '数据文件 JSON 损坏' }; }
 }
 
+function readState() {
+  var r = readStateStrict();
+  if (r.ok) return r.state;
+  console.error('[cy-web] state unreadable: ' + r.error);
+  return emptyState();
+}
+
+var _writeSeq = 0;
 function writeState(s) {
-  try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) { }
-  var tmp = STATE_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(s), 'utf8');
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  var tmp = STATE_FILE + '.' + process.pid + '.' + (++_writeSeq) + '.tmp';
+  var fd = fs.openSync(tmp, 'w');
+  try {
+    fs.writeFileSync(fd, JSON.stringify(s), 'utf8');
+    fs.fsyncSync(fd);                               // 落盘后再 rename，断电也不丢已确认的写入
+  } finally { fs.closeSync(fd); }
+  try {
+    if (fs.existsSync(STATE_FILE)) fs.copyFileSync(STATE_FILE, STATE_FILE + '.bak');
+  } catch (e) { console.error('[cy-web] backup skipped: ' + e.message); }
   fs.renameSync(tmp, STATE_FILE);
+}
+
+var ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,79}$/;
+function safeId(id) {
+  return typeof id === 'string' && ID_RE.test(id) && !/^(__proto__|constructor|prototype)$/.test(id);
+}
+function clampStamp(v, now) {
+  var n = Number(v);
+  if (!isFinite(n) || n < 0) return 0;
+  return n > now + MAX_FUTURE_SKEW ? now : n;      // 未来时间钳制，避免一台设备时钟跑快后永远覆盖他人修改
+}
+function validateStateBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return '请求体必须是 JSON 对象';
+  if (!Array.isArray(body.records) || !Array.isArray(body.announcements)) return '缺少 records / announcements 数组';
+  if (body.records.length > MAX_RECORDS) return '单据数量超过上限';
+  if (body.announcements.length > MAX_ANNOUNCEMENTS) return '公告数量超过上限';
+  if (body.tombs != null && (typeof body.tombs !== 'object' || Array.isArray(body.tombs))) return 'tombs 格式错误';
+  if (body.baseRev != null && (!isFinite(Number(body.baseRev)) || Number(body.baseRev) < 0)) return 'baseRev 非法';
+  var ids = Object.create(null), i, r;
+  for (i = 0; i < body.records.length; i++) {
+    r = body.records[i];
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return '第 ' + (i + 1) + ' 条单据格式错误';
+    if (!safeId(r.id)) return '第 ' + (i + 1) + ' 条单据 id 非法';
+    if (ids['r:' + r.id]) return '单据 id 重复：' + r.id;
+    ids['r:' + r.id] = 1;
+    if (r.updatedAt != null && !isFinite(Number(r.updatedAt))) return '单据 ' + r.id + ' 更新时间非法';
+    if (r.total != null && (!isFinite(Number(r.total)) || Number(r.total) < 0 || Number(r.total) > 1e9)) return '单据 ' + r.id + ' 金额非法';
+    var strFields = ['reason', 'name', 'note', 'type', 'payMethod', 'userId', 'dept'];
+    for (var f = 0; f < strFields.length; f++) {
+      var v = r[strFields[f]];
+      if (v != null && typeof v !== 'string') return '单据 ' + r.id + ' 字段 ' + strFields[f] + ' 类型错误';
+      if (typeof v === 'string' && v.length > 2000) return '单据 ' + r.id + ' 字段 ' + strFields[f] + ' 过长';
+    }
+    if (r.materials != null && (typeof r.materials !== 'object' || Array.isArray(r.materials))) return '单据 ' + r.id + ' 材料结构错误';
+  }
+  var a;
+  for (i = 0; i < body.announcements.length; i++) {
+    a = body.announcements[i];
+    if (!a || typeof a !== 'object' || Array.isArray(a) || !safeId(a._id)) return '公告记录格式错误';
+    if (ids['a:' + a._id]) return '公告 id 重复：' + a._id;
+    ids['a:' + a._id] = 1;
+  }
+  var tombs = body.tombs || {};
+  var tks = Object.keys(tombs);
+  if (tks.length > MAX_RECORDS + MAX_ANNOUNCEMENTS) return '墓碑数量超过上限';
+  for (i = 0; i < tks.length; i++) {
+    if (!safeId(tks[i])) return '墓碑 id 非法：' + String(tks[i]).slice(0, 40);
+    if (!isFinite(Number(tombs[tks[i]]))) return '墓碑时间戳非法';
+  }
+  return '';
 }
 
 /* 记录级合并：以服务端为基准，逐条比较 updatedAt；墓碑优先于记录。 */
 function mergeList(serverList, incomingList, key, tombs) {
-  var map = {};
+  var map = Object.create(null);
   serverList.forEach(function (r) { if (r && r[key] != null) map[String(r[key])] = r; });
   (incomingList || []).forEach(function (r) {
     if (!r || r[key] == null) return;
     var id = String(r[key]);
+    if (!safeId(id)) return;
     if (num(tombs[id]) >= stamp(r)) return;          // 已被删除
     var cur = map[id];
-    if (!cur || stamp(r) >= stamp(cur)) map[id] = r; // 新的覆盖旧的
+    if (!cur || stamp(r) > stamp(cur) || (stamp(r) === stamp(cur) && stamp(r) > 0)) map[id] = r; // 新的覆盖旧的（同刻后到生效）
   });
   Object.keys(map).forEach(function (id) {
     if (num(tombs[id]) >= stamp(map[id])) delete map[id];
@@ -148,19 +233,27 @@ function mergeList(serverList, incomingList, key, tombs) {
 function mergeState(server, body) {
   /* 数据保留原则：记录与墓碑均不按时间自动淘汰，只有人工显式删除才移除。
    * 墓碑一旦生成即长期保留，确保已删记录不会被旧设备回灌"复活"。 */
-  var tombs = {};
-  Object.keys(server.tombs).forEach(function (k) { tombs[k] = num(server.tombs[k]); });
+  var tombs = Object.create(null), now = Date.now();
+  Object.keys(server.tombs).forEach(function (k) { if (safeId(k)) tombs[k] = num(server.tombs[k]); });
   Object.keys(body.tombs || {}).forEach(function (k) {
-    var t = num(body.tombs[k]);
+    if (!safeId(k)) return;
+    var t = clampStamp(body.tombs[k], now);
     if (t > num(tombs[k])) tombs[k] = t;
+  });
+  var records = (body.records || []).map(function (r) {
+    if (r && typeof r === 'object') {
+      if (r.updatedAt != null) r.updatedAt = clampStamp(r.updatedAt, now);
+      if (r.createdAt != null) r.createdAt = clampStamp(r.createdAt, now);
+    }
+    return r;
   });
   return {
     rev: server.rev + 1,
     /* 不再按演示 ID 自动过滤：任何已入库数据都只能由人工删除 */
-    records: mergeList(server.records, body.records, 'id', tombs),
+    records: mergeList(server.records, records, 'id', tombs),
     announcements: mergeList(server.announcements, body.announcements, '_id', tombs),
     tombs: tombs,
-    updatedAt: Date.now()
+    updatedAt: now
   };
 }
 
@@ -169,10 +262,7 @@ function json(res, code, obj, extra) {
   var head = {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': buf.length,
-    'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+    'Cache-Control': 'no-store'
   };
   if (extra) Object.keys(extra).forEach(function (k) { head[k] = extra[k]; });
   head['X-Content-Type-Options'] = head['X-Content-Type-Options'] || 'nosniff';
@@ -191,10 +281,14 @@ function hashEqual(input, expectHex) {
   var b = Buffer.from(String(expectHex || ''), 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
-/* 真实客户端 IP：优先取反向代理写入的 X-Forwarded-For 第一个地址，否则取直连地址。 */
+/* 限流来源标识：默认只认 TCP 对端地址；仅当 TRUST_PROXY=1 时才采信反向代理写入的
+ * X-Forwarded-For 第一个地址，避免客户端自行伪造该头轮换 IP 绕过登录防爆破。 */
 function clientKey(req) {
-  var xff = String((req && req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim();
-  return xff || (req && req.socket && req.socket.remoteAddress) || 'unknown';
+  if (TRUST_PROXY) {
+    var xff = String((req && req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim();
+    if (xff) return xff;
+  }
+  return (req && req.socket && req.socket.remoteAddress) || 'unknown';
 }
 function adminBlocked(req) {
   var rec = adminFails[clientKey(req)];
@@ -283,16 +377,20 @@ function text(res, code, msg) {
   res.end(buf);
 }
 
-function readBody(req, cb) {
+function readBody(req, cb, limit) {
+  limit = Number(limit) > 0 ? Number(limit) : MAX_BODY;
   var chunks = [], size = 0, tooBig = false;
   req.on('data', function (c) {
     size += c.length;
-    if (size > MAX_BODY) tooBig = true; else chunks.push(c);
+    if (size > limit) tooBig = true; else chunks.push(c);
   });
   req.on('end', function () {
-    if (tooBig) return cb(new Error('请求体过大（上限 ' + Math.round(MAX_BODY / 1024 / 1024) + ' MB）'));
-    try { cb(null, JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
-    catch (e) { cb(new Error('JSON 解析失败')); }
+    if (tooBig) { var e1 = new Error('请求体过大（上限 ' + Math.max(1, Math.round(limit / 1024 / 1024)) + ' MB）'); e1.status = 413; return cb(e1); }
+    try {
+      var v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      if (!v || typeof v !== 'object' || Array.isArray(v)) { var e2 = new Error('请求体必须是 JSON 对象'); e2.status = 400; return cb(e2); }
+      cb(null, v);
+    } catch (e) { var e3 = new Error('JSON 解析失败'); e3.status = 400; cb(e3); }
   });
   req.on('error', function (e) { cb(e); });
 }
@@ -1048,15 +1146,45 @@ function serveStatic(pathname, res, req) {
   });
 }
 
+/* ---------- 写入限流与幂等：防止脚本刷写 / 网络重试重复产生修订 ---------- */
+var WRITE_MAX = 90, WRITE_WINDOW = 10 * 1000;
+var writeHits = Object.create(null);
+var opCache = Object.create(null), OP_TTL = 10 * 60 * 1000, OP_MAX = 300;
+function writeLimited(req) {
+  var k = clientKey(req), now = Date.now(), r = writeHits[k];
+  if (!r || now - r.first > WRITE_WINDOW) r = writeHits[k] = { first: now, count: 0 };
+  r.count++;
+  if (r.count % 100 === 0) {
+    Object.keys(writeHits).forEach(function (x) { if (now - writeHits[x].first > WRITE_WINDOW) delete writeHits[x]; });
+  }
+  return r.count > WRITE_MAX;
+}
+function statePayload(s) {
+  return { ok: true, rev: s.rev, records: s.records, announcements: s.announcements, tombs: s.tombs, updatedAt: s.updatedAt };
+}
+function sameOrigin(req) {
+  var o = req.headers && req.headers.origin;
+  if (!o || o === 'null') return !o;                // curl / 同源旧浏览器不发 Origin；null 来源拒绝
+  try {
+    var u = new URL(o), host = String(req.headers.host || '');
+    return u.host === host && /^https?:$/.test(u.protocol);
+  } catch (e) { return false; }
+}
+
 var server = http.createServer(function (req, res) {
   var pathname;
   try { pathname = decodeURIComponent(urlLib.parse(req.url).pathname || '/'); }
   catch (e) { pathname = '/'; }
 
+  if (req.method === 'POST' && !sameOrigin(req)) {
+    return json(res, 403, { ok: false, msg: '拒绝跨站写入请求' });
+  }
   if (pathname.indexOf('/api/') === 0) {
     if (req.method === 'OPTIONS') return json(res, 200, { ok: true });
     if (pathname === '/api/ping') {
-      return json(res, 200, { ok: true, mode: 'shared', rev: readState().rev, time: Date.now() });
+      var pr = readStateStrict();
+      if (!pr.ok) return json(res, 503, { ok: false, msg: '服务端数据暂不可读，请联系管理员' });
+      return json(res, 200, { ok: true, mode: 'shared', rev: pr.state.rev, time: Date.now() });
     }
     /* 材料 / 公屏文件本体：按 key 存取原始二进制。文件名固定 <key>.bin。
      * 展示型媒体可附带白名单内的 mime；支持 Range 以便公屏视频拖动进度。 */
@@ -1073,13 +1201,14 @@ var server = http.createServer(function (req, res) {
           'Content-Type': ct,
           'Cache-Control': 'no-store',
           'Accept-Ranges': 'bytes',
-          'Access-Control-Allow-Origin': '*'
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'no-referrer'
         };
         var rg = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range || ''));
         if (rg) {
           var st = Number(rg[1]), en = rg[2] ? Number(rg[2]) : buf.length - 1;
           if (st >= buf.length) {
-            res.writeHead(416, { 'Content-Range': 'bytes */' + buf.length, 'Access-Control-Allow-Origin': '*' });
+          res.writeHead(416, { 'Content-Range': 'bytes */' + buf.length, 'Access-Control-Allow-Origin': '*' });
             return res.end();
           }
           en = Math.min(en, buf.length - 1);
@@ -1207,7 +1336,9 @@ var server = http.createServer(function (req, res) {
       });
     }
     if (pathname === '/api/state' && req.method === 'GET') {
-      var s = readState();
+      var sr = readStateStrict();
+      if (!sr.ok) return json(res, 503, { ok: false, msg: '服务端数据暂不可读，请联系管理员' });
+      var s = sr.state;
       /* 轻量轮询：客户端带上自己已有的 rev，若服务端未变化只回 {unchanged:true}，
        * 不再每次把整份单据/公告重复传一遍，显著省流量、省电。不带 rev 时行为不变。 */
       var qrev = null;
@@ -1215,22 +1346,40 @@ var server = http.createServer(function (req, res) {
       if (qrev !== undefined && qrev !== null && qrev !== '' && Number(qrev) === s.rev) {
         return json(res, 200, { ok: true, rev: s.rev, unchanged: true });
       }
-      return json(res, 200, { ok: true, rev: s.rev, records: s.records, announcements: s.announcements, tombs: s.tombs, updatedAt: s.updatedAt });
+      return json(res, 200, statePayload(s));
     }
     if (pathname === '/api/state' && req.method === 'POST') {
       return readBody(req, function (err, body) {
-        if (err) return json(res, 400, { ok: false, msg: err.message });
-        if (!body || !Array.isArray(body.records) || !Array.isArray(body.announcements)) {
-          return json(res, 400, { ok: false, msg: '缺少 records / announcements 数组' });
+        if (err) return json(res, err.status || 400, { ok: false, msg: err.message });
+        if (writeLimited(req)) return json(res, 429, { ok: false, msg: '操作过于频繁，请稍后再试' }, { 'Retry-After': '10' });
+        var verr = validateStateBody(body);
+        if (verr) return json(res, 400, { ok: false, msg: verr });
+        var opId = String((req.headers['idempotency-key'] == null ? (body.opId == null ? '' : body.opId) : req.headers['idempotency-key']) || '');
+        if (opId && !/^[A-Za-z0-9_.:-]{8,80}$/.test(opId)) return json(res, 400, { ok: false, msg: '幂等键格式非法' });
+        var nowOp = Date.now();
+        if (opId && opCache[opId] && nowOp - opCache[opId].at < OP_TTL) {
+          return json(res, 200, opCache[opId].payload);
         }
-        var merged = mergeState(readState(), body);
-        try { writeState(merged); }
-        catch (e2) { return json(res, 500, { ok: false, msg: '服务端写入失败：' + e2.message }); }
-        return json(res, 200, {
-          ok: true, rev: merged.rev, records: merged.records,
-          announcements: merged.announcements, tombs: merged.tombs, updatedAt: merged.updatedAt
-        });
-      });
+        var sr2 = readStateStrict();
+        if (!sr2.ok) return json(res, 503, { ok: false, msg: '服务端数据暂不可读，本次写入已取消，请联系管理员' });
+        var cur = sr2.state;
+        if (body.baseRev != null && Math.floor(Number(body.baseRev)) !== cur.rev) {
+          return json(res, 409, Object.assign({ ok: false, conflict: true, msg: '数据已被其他设备更新，请先合并再提交' }, statePayload(cur)));
+        }
+        var merged;
+        try { merged = mergeState(cur, body); writeState(merged); }
+        catch (e2) {
+          console.error('[cy-web] state write failed: ' + e2.message);
+          return json(res, 500, { ok: false, msg: '服务端写入失败，原数据未被改动，请稍后重试' });
+        }
+        var payload = statePayload(merged);
+        if (opId) {
+          opCache[opId] = { at: nowOp, payload: payload };
+          var ks = Object.keys(opCache);
+          if (ks.length > OP_MAX) ks.sort(function (a, b) { return opCache[a].at - opCache[b].at; }).slice(0, ks.length - OP_MAX).forEach(function (k) { delete opCache[k]; });
+        }
+        return json(res, 200, payload);
+      }, MAX_STATE_BODY);
     }
     return json(res, 404, { ok: false, msg: '未知接口' });
   }

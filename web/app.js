@@ -522,6 +522,7 @@
         user: state.user, role: state.role, lastRead: state.lastRead
       }));
     } catch (e) { toast('本地存储写入失败：' + (e && e.message ? e.message : '容量不足')); }
+    if (!online.applying) online.localVersion = (online.localVersion || 0) + 1;
     scheduleOnlinePush();
   }
   function loadState() {
@@ -2171,8 +2172,11 @@
   }
   function onBulkFiles(fileList) {
     var files = Array.from(fileList || []).filter(function (f) {
-      if (f.size <= MAX_ONE_FILE) return true;
-      toast('已跳过超大文件：' + f.name + '（单文件上限 15 MB）'); return false;
+      var ext = String(guessExt(f.name) || '').toLowerCase();
+      if (ext && !ALLOW_EXT[ext]) { toast('已跳过不支持的文件：' + f.name + '（.' + ext + '）'); return false; }
+      if (f.size > MAX_ONE_FILE) { toast('已跳过超大文件：' + f.name + '（单文件上限 15 MB）'); return false; }
+      if (!f.size) { toast('已跳过空文件：' + f.name); return false; }
+      return true;
     });
     if (!files.length) return;
     var free = MAX_FILES - totalFormFiles();
@@ -2245,7 +2249,7 @@
     $('fTotal').value = d.total || '';
     $('fNote').value = d.note || '';
     $('fTotalFmt').textContent = fmtMoney(parseFloat(d.total) || 0);
-    renderFormMats(); renderDraftTip();
+    renderFormMats(); renderDraftTip(); updateFormMeta();
     toast('已带入本机草稿（材料文件需重新选择）');
   }
   function draftClear() {
@@ -2256,6 +2260,18 @@
     var el = $('draftTip'); if (!el) return;
     var d = draftRead();
     el.textContent = d ? ('本机草稿：' + fmtTime(d.savedAt)) : '草稿仅保存在本机';
+  }
+  /* 表单即时反馈：字数进度、金额可读格式与明显的错误态（不阻塞输入）。 */
+  function updateFormMeta() {
+    var r = $('fReason'), n = $('fNote'), t = $('fTotal');
+    if (!r || !t) return;
+    if ($('fReasonCnt')) $('fReasonCnt').textContent = r.value.length + ' / 200';
+    if ($('fNoteCnt')) $('fNoteCnt').textContent = n.value.length + ' / 500';
+    var tv = String(t.value || '').trim(), amount = parseFloat(tv);
+    var bad = tv !== '' && (!isFinite(amount) || amount <= 0 || amount > 1e9);
+    t.setAttribute('aria-invalid', bad ? 'true' : 'false');
+    if ($('fTotalFmt')) $('fTotalFmt').textContent = fmtMoney(isFinite(amount) && amount > 0 ? amount : 0);
+    if ($('fTotalHint')) $('fTotalHint').textContent = bad ? '金额需大于 0 且不超过 10 亿元，请核对' : (tv ? '已按人民币（元）记录，提交前会再次校验' : '请填写实际报销金额（元）');
   }
 
   /* ---------- 提交前智能校验：必交项 / 格式 / 大小 / 重复内容 ---------- */
@@ -2351,7 +2367,7 @@
     $('fReason').value = ''; $('fTotal').value = ''; $('fTotalFmt').textContent = '¥0.00';
     $('fNote').value = ''; $('fClothing').checked = false;
     $('fType').selectedIndex = 0; $('fPay').selectedIndex = 0;
-    renderFormMats();
+    renderFormMats(); updateFormMeta();
   }
   function onMatFiles(input) {
     var key = input.dataset.mat;
@@ -2364,21 +2380,28 @@
     if (free <= 0) { toast('已达 ' + MAX_FILES + ' 份上限'); input.value = ''; return; }
     var use = files.slice(0, mat && !mat.multiple ? 1 : free);
     (async function () {
+      var added = 0;
       for (var i = 0; i < use.length; i++) {
         var file = use[i];
+        var fext = String(guessExt(file.name) || 'bin').toLowerCase();
+        if (!ALLOW_EXT[fext]) { toast('已跳过不支持的文件：' + file.name); continue; }
+        if (!file.size) { toast('已跳过空文件：' + file.name); continue; }
+        if (file.size > MAX_ONE_FILE) { toast('已跳过超大文件：' + file.name + '（单文件上限 15 MB）'); continue; }
         var buf = await file.arrayBuffer();
+        if (!buf.byteLength) { toast('已跳过空文件：' + file.name); continue; }
         var fkey = uid();
         await putFile(fkey, new Uint8Array(buf));
-        var ext = guessExt(file.name) || 'bin';
+        var ext = fext;
         cur.push({
           name: file.name, ext: ext, size: buf.byteLength,
           type: /^(png|jpg|jpeg|gif|webp|bmp|avif)$/i.test(ext) ? 'image' : 'file',
           key: fkey, path: '', fileID: '', _buf: new Uint8Array(buf)
         });
+        added++;
       }
       input.value = '';
       renderFormMats();
-      toast('已添加 ' + use.length + ' 份材料' + (files.length > use.length ? '（超出上限部分已忽略）' : ''));
+      toast('已添加 ' + added + ' 份材料' + (files.length > use.length ? '（超出上限部分已忽略）' : ''));
     })().catch(function (e) { toast('读取文件失败：' + e.message); });
   }
   function delMat(key, i) {
@@ -2387,14 +2410,27 @@
     if (f.key) delFile(f.key);
     arr.splice(i, 1); renderFormMats();
   }
+  var submitting = false;
+  function setSubmitting(on) {
+    submitting = !!on;
+    var btns = document.querySelectorAll('[data-act="submitForm"]');
+    Array.prototype.forEach.call(btns, function (b) {
+      b.disabled = !!on; b.setAttribute('aria-busy', on ? 'true' : 'false');
+      if (!b.getAttribute('data-label')) b.setAttribute('data-label', b.textContent);
+      b.textContent = on ? '正在校验并提交…' : b.getAttribute('data-label');
+    });
+  }
   function submitForm() {
+    if (submitting) { toast('正在提交，请勿重复点击'); return; }
     if (!state.user) { toast('请先完成身份登记'); openLogin(); return; }
     var reason = ($('fReason').value || '').trim();
     var total = parseFloat($('fTotal').value) || 0;
-    if (!reason) { toast('请填写报销事由'); return; }
-    if (total <= 0) { toast('请填写报销总额'); return; }
+    if (!reason) { toast('请填写报销事由'); $('fReason').focus(); return; }
+    if (!(total > 0) || !isFinite(total)) { toast('请填写大于 0 的报销总额'); $('fTotal').focus(); return; }
+    if (total > 1e9) { toast('报销总额超出合理范围，请核对'); $('fTotal').focus(); return; }
+    setSubmitting(true);
     checkForm().then(function (res) {
-      if (!res.ok) { toast('请先修正 ' + res.problems.length + ' 项问题后再提交'); return; }
+      if (!res.ok) { setSubmitting(false); toast('请先修正 ' + res.problems.length + ' 项问题后再提交'); return; }
       if (res.warns.length) toast('提醒：' + res.warns[0]);
       var materialObj = {};
       var now = Date.now(), by = whoAmI();
@@ -2417,9 +2453,14 @@
         rejectBy: '', rejectLog: [], stageLog: { 0: now }, createdAt: now, updatedAt: now
       };
       state.records.unshift(rec);
-      draftWrite();
+      try { localStorage.removeItem(K_DRAFT); } catch (e) { }
+      renderDraftTip();
       saveState(); resetForm(); renderAll();
+      setSubmitting(false);
       toast('提交成功：' + rec.id);
+    }).catch(function (e) {
+      setSubmitting(false);
+      toast('提交失败：' + ((e && e.message) || '未知错误'));
     });
   }
 
@@ -3133,7 +3174,8 @@
    * 做记录级合并并返回全量，客户端以返回值覆盖本机，保证各端最终一致。 */
   var online = {
     enabled: false, applying: false, pushing: false,
-    pushTimer: null, pollTimer: null, retryTimer: null, failCount: 0, rev: 0, lastOk: 0
+    pushTimer: null, pollTimer: null, retryTimer: null, failCount: 0, rev: 0, lastOk: 0,
+    localVersion: 0, opId: '', opSeq: 0
   };
 
   function apiFetch(p, opt) {
@@ -3149,7 +3191,11 @@
       return res.text().then(function (txt) {
         var j = {};
         try { j = JSON.parse(txt || '{}'); } catch (e) { j = {}; }
-        if (!res.ok) throw new Error((j && j.msg) || ('HTTP ' + res.status));
+        if (!res.ok) {
+          var httpErr = new Error((j && j.msg) || ('HTTP ' + res.status));
+          httpErr.status = res.status; httpErr.payload = j;
+          throw httpErr;
+        }
         if (j && j.ok === false) throw new Error(j.msg || '服务端拒绝请求');
         return j;
       });
@@ -3159,9 +3205,11 @@
       throw e;
     });
   }
-  function apiPost(body) {
+  function apiPost(body, opId) {
+    var headers = { 'Content-Type': 'application/json' };
+    if (opId) headers['Idempotency-Key'] = opId;
     return apiFetch('./api/state', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      method: 'POST', headers: headers, body: JSON.stringify(body)
     });
   }
   function setOnlineStatus(t) {
@@ -3233,6 +3281,40 @@
       renderAll();
     } finally { online.applying = false; }
   }
+  /* 冲突 / 推送途中又有本机改动：以服务端结果为底，把本机更新或尚未上传的记录叠回去。
+   * 记录级比较 updatedAt；墓碑优先删除旧记录，避免旧数据复活，也不会丢掉离线期间的修改。 */
+  function mergeRemoteKeepLocal(j) {
+    var remoteRecs = (Array.isArray(j.records) ? j.records : []).map(normalizeRecord);
+    var mete = Object.assign({}, state.tombs || {});
+    Object.keys(j.tombs || {}).forEach(function (k) { mete[k] = Math.max(Number(mete[k]) || 0, Number(j.tombs[k]) || 0); });
+    var map = Object.create(null), i;
+    remoteRecs.forEach(function (r) { if (r && r.id) map[r.id] = r; });
+    state.records.forEach(function (r) {
+      if (!r || !r.id) return;
+      var cur = map[r.id];
+      if (!cur || Number(r.updatedAt || r.createdAt || 0) >= Number(cur.updatedAt || cur.createdAt || 0)) map[r.id] = r;
+    });
+    var merged = Object.keys(map).map(function (k) { return map[k]; }).filter(function (r) {
+      return (Number(mete[r.id]) || 0) < Number(r.updatedAt || r.createdAt || 0);
+    });
+    var annMap = Object.create(null);
+    (Array.isArray(j.announcements) ? j.announcements : []).forEach(function (a) { if (a && a._id) annMap[a._id] = a; });
+    state.announcements.forEach(function (a) {
+      if (!a || !a._id) return;
+      var cur = annMap[a._id];
+      if (!cur || Number(a.updatedAt || a.createdAt || 0) >= Number(cur.updatedAt || cur.createdAt || 0)) annMap[a._id] = a;
+    });
+    online.applying = true;
+    try {
+      online.rev = Number(j.rev) || 0;
+      state.records = merged;
+      state.announcements = Object.keys(annMap).map(function (k) { return annMap[k]; }).filter(function (a) {
+        return (Number(mete[a._id]) || 0) < Number(a.updatedAt || a.createdAt || 0);
+      });
+      state.tombs = mete;
+      saveState(); renderAll();
+    } finally { online.applying = false; }
+  }
   function scheduleOnlinePush() {
     if (!online.enabled || online.applying) return;
     clearTimeout(online.pushTimer);
@@ -3240,27 +3322,46 @@
   }
   function onlinePush() {
     if (!online.enabled || online.applying) return;
-    if (online.pushing) { scheduleOnlinePush(); return; }
+    if (online.pushing) return;
     clearTimeout(online.retryTimer);
     online.pushing = true;
+    if (!online.opId) {
+      online.opSeq = (online.opSeq || 0) + 1;
+      online.opId = 'op-' + Date.now().toString(36) + '-' + online.opSeq + '-' + Math.random().toString(36).slice(2, 10);
+    }
+    var sentVersion = online.localVersion || 0, opId = online.opId;
     return apiPost({
       baseRev: online.rev,
       records: state.records.map(cleanRec),
       announcements: state.announcements,
       tombs: state.tombs || {}
-    }).then(function (j) {
+    }, opId).then(function (j) {
       online.pushing = false;
+      online.opId = '';
       online.failCount = 0;
       online.lastOk = Date.now();
-      applyRemote(j);
+      if ((online.localVersion || 0) !== sentVersion) {
+        mergeRemoteKeepLocal(j);
+        clearTimeout(online.pushTimer);
+        online.pushTimer = setTimeout(onlinePush, 350);
+      } else applyRemote(j);
       setOnlineStatus('在线共享 ✓ 已同步（' + new Date().toLocaleTimeString('zh-CN') + '）· 所有打开此链接的设备共用同一份数据');
     }).catch(function (e) {
       online.pushing = false;
+      if (e && e.status === 409 && e.payload && Array.isArray(e.payload.records)) {
+        online.opId = '';                         // 合并后是新的写入，换新幂等键
+        online.failCount = 0;
+        mergeRemoteKeepLocal(e.payload);
+        setOnlineStatus('检测到其他设备的更新，正在合并本机改动并重试…');
+        clearTimeout(online.pushTimer);
+        online.pushTimer = setTimeout(onlinePush, 350);
+        return;
+      }
       online.failCount = (online.failCount || 0) + 1;
       /* 失败自动重试：间隔 3s、6s、12s…最长 30s，避免网络抖动时把改动留在本机不传 */
       var wait = Math.min(30000, 3000 * Math.pow(2, Math.min(4, online.failCount - 1)));
       clearTimeout(online.retryTimer);
-      online.retryTimer = setTimeout(function () { if (online.enabled && !online.pushing) onlinePush(); }, wait);
+      online.retryTimer = setTimeout(function () { if (online.enabled && !online.pushing) onlinePush(); }, wait); // 同一 opId 重试：服务端已落盘则直接回放结果
       setOnlineStatus('同步失败：' + e.message + '（数据已存本机，' + Math.round(wait / 1000) + ' 秒后自动重试）');
     });
   }
@@ -3726,7 +3827,7 @@
     if (inComposition(e)) return;
     var id = e.target && e.target.id;
     if (id === 'wSearch' || id === 'hSearch') scheduleFilter(id);
-    else if (id === 'fTotal') $('fTotalFmt').textContent = fmtMoney(e.target.value);
+    else if (id === 'fTotal' || id === 'fReason' || id === 'fNote') updateFormMeta();
     else if (id === 'bgmVol') bgmSetVolume(e.target.value);
   });
   document.addEventListener('keydown', function (e) {

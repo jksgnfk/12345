@@ -690,6 +690,115 @@ textarea.fin{min-height:84px;resize:vertical}
     #printSheet .ps-log{font-size:11px;color:#444;margin:3px 0}
     #printSheet .ps-foot{margin-top:18px;border-top:1px solid #999;padding-top:8px;font-size:11px;color:#666}
   }
+/* ================= v40 UI 精修：层次、可读性、表单引导与移动端 ================= */
+body{background:radial-gradient(1100px 520px at 12% -8%,rgba(232,185,59,.10),transparent 62%),radial-gradient(900px 480px at 100% 0%,rgba(74,168,216,.09),transparent 58%),var(--bg);background-attachment:fixed}
+[data-theme="light"] body{background:radial-gradient(1100px 520px at 12% -8%,rgba(184,134,11,.10),transparent 62%),radial-gradient(900px 480px at 100% 0%,rgba(74,168,216,.12),transparent 58%),var(--bg);background-attachment:fixed}
+::selection{background:var(--cyan);color:#141414}
+.hdr{padding:6px 0 2px}
+.hdr .badge{border:1px solid var(--line);background:var(--panel);padding:4px 10px}
+.brand h1{letter-spacing:.02em}
+.tabs{position:sticky;top:8px;z-index:18;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.16);padding:7px;gap:5px;scrollbar-width:thin}
+.tab{position:relative;border:1px solid transparent;min-height:38px;transition:background .16s,color .16s,border-color .16s,transform .16s}
+.tab:hover{background:var(--panel2);color:var(--text);border-color:var(--line)}
+.tab.active{background:linear-gradient(180deg,var(--cyan),var(--cyan-d));color:#161616;font-weight:650;box-shadow:0 4px 14px rgba(232,185,59,.18)}
+[data-theme="light"] .tab.active{color:#fff}
+.tab:focus-visible,.btn:focus-visible,.inp:focus-visible,.fin:focus-visible,.modal-x:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.panel{border:1px solid var(--line);box-shadow:var(--shadow);transition:border-color .18s,box-shadow .18s}
+.panel:hover{border-color:rgba(128,140,150,.32)}
+.panel-pad>h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{transition:transform .12s ease,background .16s,border-color .16s,box-shadow .16s,filter .16s;user-select:none}
+.btn.primary{background:linear-gradient(180deg,var(--cyan),var(--cyan-d));border-color:transparent;box-shadow:0 5px 16px rgba(232,185,59,.16)}
+.btn.primary:hover:not(:disabled){filter:brightness(1.07);transform:translateY(-1px);box-shadow:0 8px 22px rgba(232,185,59,.24)}
+.btn.ghost:hover:not(:disabled){border-color:var(--cyan);color:var(--text);background:var(--panel)}
+.btn.danger:hover:not(:disabled),.btn.red:hover:not(:disabled){filter:brightness(1.08)}
+.btn:disabled{filter:saturate(.7)}
+.inp,.fin,.sel{transition:border-color .16s,box-shadow .16s,background .16s}
+.inp:hover,.fin:hover{border-color:rgba(128,140,150,.5)}
+.fin:focus,.inp:focus{box-shadow:0 0 0 3px rgba(74,168,216,.18);outline:none}
+.fin::placeholder{color:var(--text3);opacity:.85}
+.toolbar{background:linear-gradient(180deg,rgba(128,140,150,.05),transparent)}
+.bulkbar{flex-wrap:wrap;gap:10px}
+.tbl tbody tr{transition:background .12s}
+.tbl th{letter-spacing:.02em}
+.tbl td{vertical-align:middle}
+.empty{border:1px dashed var(--line);border-radius:12px;margin:14px;padding:36px 16px}
+/* —— 表单：步骤条 / 金额输入 / 实时字数 —— */
+.form-steps{display:flex;align-items:center;gap:8px;margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);font-size:12px;color:var(--text2);overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+.form-steps::-webkit-scrollbar{display:none}
+.form-steps span{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.form-steps b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--cyan-l);color:var(--cyan-d);font:700 11px/1 ui-monospace,monospace}
+.form-steps i{flex:1 1 26px;min-width:16px;height:1px;background:var(--line)}
+.field-meta{display:flex;justify-content:space-between;gap:10px;margin-top:5px;font-size:12px;color:var(--text3);line-height:1.4}
+.field-meta span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.money-field{position:relative;display:flex;align-items:center}
+.money-field .cur{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--text3);font-weight:650;pointer-events:none;z-index:1}
+.money-field .fin{padding-left:32px;padding-right:140px;font-variant-numeric:tabular-nums;font-weight:600}
+.money-fmt{position:absolute;right:10px;top:50%;transform:translateY(-50%);padding:3px 9px;border-radius:999px;background:var(--cyan-l);color:var(--cyan-d);font:650 12px/1.5 ui-monospace,Menlo,Consolas,monospace;pointer-events:none;max-width:136px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fin[aria-invalid="true"]{border-color:var(--red)!important;box-shadow:0 0 0 3px rgba(229,72,77,.16)}
+#fNote{min-height:96px;resize:vertical}
+.import-drop{background:linear-gradient(180deg,rgba(232,185,59,.045),transparent);transition:background .18s,border-color .18s,transform .18s}
+.import-drop:hover{border-color:var(--cyan-d);background:var(--cyan-l)}
+.import-drop.over{transform:scale(1.006);box-shadow:0 0 0 3px rgba(232,185,59,.14)}
+.mat-block{border:1px solid var(--line);transition:border-color .16s,transform .16s}
+.mat-block:hover{border-color:rgba(128,140,150,.42)}
+.chip{background:var(--panel);border-color:var(--line);transition:border-color .14s,background .14s}
+.chip:hover{border-color:var(--cyan)}
+.chip b{cursor:pointer;padding:0 3px;border-radius:5px;transition:background .12s,color .12s}
+.chip b:hover{background:var(--red-l);color:var(--red)}
+.form-check{border-left:3px solid var(--amber);background:linear-gradient(90deg,var(--amber-l),var(--panel2) 55%);animation:ckIn .2s ease}
+.form-check.ok{border-left-color:var(--blue);background:linear-gradient(90deg,var(--blue-l),var(--panel2) 55%)}
+.form-check .ck-h{display:flex;align-items:center;gap:6px}
+.form-check ul{margin:6px 0 0;padding-left:18px}
+.form-check li{margin:2px 0}
+@keyframes ckIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+.two-col>*{min-width:0}
+#page-submit>.two-col>.panel:has(>.form-actions){overflow:visible}
+#page-submit>.two-col>.panel>.form-actions{position:sticky;bottom:0;z-index:5;gap:6px;padding:12px 14px;background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(0,0,0,.10);border-radius:0 0 16px 16px}
+#page-submit>.two-col>.panel>.form-actions .btn{padding-left:8px;padding-right:8px;font-size:13.5px}
+#page-submit>.two-col>.panel>.form-actions .btn.primary.submit-main{min-width:140px;font-weight:650}
+#page-submit>.two-col>.panel>.form-actions .draft-tip{order:9}
+.form-actions .btn[aria-busy="true"]{cursor:progress;opacity:.86}
+.form-actions .btn[aria-busy="true"]::before{content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:v40spin .7s linear infinite}
+@keyframes v40spin{to{transform:rotate(360deg)}}
+/* —— 弹窗 / 抽屉 / 通知 —— */
+.modal{box-shadow:0 24px 70px rgba(0,0,0,.36);border:1px solid var(--line)}
+.drawer{box-shadow:-24px 0 70px rgba(0,0,0,.3);border-left:1px solid var(--line)}
+.toast{width:max-content;border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:11px 20px;font-weight:500;max-width:min(92vw,640px);box-shadow:0 12px 36px rgba(0,0,0,.32);animation:toastIn .2s ease}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+[data-theme="light"] .toast{background:#161b20;color:#f4f6f8}
+.rec-card{transition:transform .16s,border-color .16s,box-shadow .16s}
+.rec-card:hover{transform:translateY(-1px);border-color:var(--cyan);box-shadow:0 8px 22px rgba(0,0,0,.12)}
+/* —— 细滚动条 —— */
+*{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--text3);background-clip:content-box}
+@media(max-width:760px){
+  .hdr{gap:10px}
+  .brand h1{font-size:19px}
+  .hdr-actions{gap:6px}
+  .hdr-actions .btn.sm{padding:5px 9px;font-size:12px}
+  .tabs{top:4px;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;border-radius:12px;padding:6px;-webkit-overflow-scrolling:touch}
+  .tabs .tab{flex:0 0 auto;padding:9px 13px;border-radius:9px;font-size:13px;min-height:36px}
+  .two-col{grid-template-columns:minmax(0,1fr)}
+  .frow{grid-template-columns:1fr;gap:4px;padding:10px 0}
+  .frow>label{padding-top:0;font-size:13px}
+  .form-actions{gap:8px;padding:12px}
+  #page-submit>.two-col>.panel>.form-actions{position:static;box-shadow:none;border-radius:0 0 14px 14px;padding:12px}
+  .form-actions .btn{flex:1 1 calc(50% - 8px)}
+  .form-actions .btn.primary.submit-main{flex:1 1 100%;min-height:46px}
+  .draft-tip{flex:1 1 100%;text-align:center;order:9}
+  .form-steps{gap:4px;padding:9px 10px;font-size:11.5px}
+  .form-steps span{gap:4px}
+  .form-steps b{width:18px;height:18px;font-size:10px}
+  .form-steps i{flex:1 1 8px;min-width:8px}
+  .money-field .fin{padding-right:118px}
+  .money-fmt{max-width:112px;font-size:11px}
+  .toast{bottom:18px;border-radius:14px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
 </style>
 </head>
 <body>
@@ -719,7 +828,7 @@ textarea.fin{min-height:84px;resize:vertical}
     </div>
   </header>
 
-  <nav class="tabs" id="tabs">
+  <nav class="tabs" id="tabs" aria-label="功能导航">
     <button class="tab active" data-act="tab" data-tab="work" hidden>工作台</button>
     <button class="tab" data-act="tab" data-tab="overview">数据看板</button>
     <button class="tab" data-act="tab" data-tab="track">我的进度</button>
@@ -834,14 +943,16 @@ textarea.fin{min-height:84px;resize:vertical}
   <section class="page" id="page-submit" hidden>
     <div class="two-col">
       <section class="panel">
-        <div class="panel-pad"><h2>新建报销单</h2><p class="sub">字段与材料清单与小程序提交端一致，必交材料校验、单笔最多导入 30 份文件。</p></div>
+        <div class="panel-pad"><h2>新建报销单</h2><p class="sub">字段与材料清单与小程序提交端一致，必交材料校验、单笔最多导入 30 份文件。</p>
+          <div class="form-steps" aria-label="提交步骤"><span><b>1</b> 填写基本信息</span><i></i><span><b>2</b> 上传报销材料</span><i></i><span><b>3</b> 校验并提交</span></div>
+        </div>
         <div class="panel-pad" style="padding-top:0">
-          <div class="frow"><label>报销类型</label><select class="fin" id="fType"></select></div>
-          <div class="frow"><label>付款方式</label><select class="fin" id="fPay"></select></div>
+          <div class="frow"><label for="fType">报销类型</label><select class="fin" id="fType"></select></div>
+          <div class="frow"><label for="fPay">付款方式</label><select class="fin" id="fPay"></select></div>
           <div class="frow"><label>服装采购</label><label class="chk" style="padding-top:10px"><input type="checkbox" id="fClothing"> 含服装采购（需附领用清单）</label></div>
-          <div class="frow"><label class="req">报销事由</label><input class="fin" id="fReason" maxlength="200" placeholder="如：迎新活动物资采购"></div>
-          <div class="frow"><label class="req">报销总额</label><div><input class="fin" id="fTotal" type="number" min="0" step="0.01" placeholder="0.00"><div class="t-sub" id="fTotalFmt">¥0.00</div></div></div>
-          <div class="frow"><label>备注</label><textarea class="fin" id="fNote" maxlength="500" placeholder="选填，可填写补充说明"></textarea></div>
+          <div class="frow"><label class="req" for="fReason">报销事由</label><div><input class="fin" id="fReason" maxlength="200" autocomplete="off" aria-describedby="fReasonCnt" placeholder="如：迎新活动物资采购"><div class="field-meta"><span class="t-sub">一句话说明用途，便于审核人快速识别</span><span id="fReasonCnt">0 / 200</span></div></div></div>
+          <div class="frow"><label class="req" for="fTotal">报销总额</label><div><div class="money-field"><span class="cur" aria-hidden="true">¥</span><input class="fin" id="fTotal" type="number" inputmode="decimal" min="0" max="1000000000" step="0.01" placeholder="0.00" aria-describedby="fTotalFmt"><span class="money-fmt" id="fTotalFmt">¥0.00</span></div><div class="field-meta"><span class="t-sub" id="fTotalHint">请填写实际报销金额（元）</span></div></div></div>
+          <div class="frow"><label for="fNote">备注</label><div><textarea class="fin" id="fNote" maxlength="500" placeholder="选填，可填写补充说明" aria-describedby="fNoteCnt"></textarea><div class="field-meta"><span class="t-sub">选填</span><span id="fNoteCnt">0 / 500</span></div></div></div>
         </div>
         <div class="panel-pad" style="padding-top:0">
           <h2 style="font-size:15px">报销材料 <span class="file-count" id="fCount">已选 0 / 30 份</span></h2>
@@ -857,12 +968,12 @@ textarea.fin{min-height:84px;resize:vertical}
           <div class="form-check" id="fCheck" hidden></div>
         </div>
         <div class="form-actions">
-          <button class="btn primary" data-act="submitForm">提交报销单</button>
+          <button class="btn primary submit-main" data-act="submitForm">提交报销单</button>
           <button class="btn ghost" data-act="checkForm">校验材料</button>
           <button class="btn ghost" data-act="saveDraft">保存草稿</button>
           <button class="btn ghost" data-act="useDraft">使用草稿</button>
           <button class="btn ghost" data-act="clearDraft">清除草稿</button>
-          <span class="draft-tip" id="draftTip">草稿仅保存在本机</span>
+          <span class="draft-tip" id="draftTip" aria-live="polite">草稿仅保存在本机</span>
           <button class="btn ghost" data-act="submitReset">重置表单</button>
         </div>
       </section>
@@ -1448,8 +1559,8 @@ textarea.fin{min-height:84px;resize:vertical}
 
 <!-- 详情抽屉 -->
 <div class="mask" id="mask" hidden></div>
-<aside class="drawer" id="drawer" hidden>
-  <div class="drawer-hd"><h2 id="dTitle">单据详情</h2><button class="btn ghost sm" data-act="closeDrawer">关闭</button></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle" hidden>
+  <div class="drawer-hd"><h2 id="dTitle">单据详情</h2><button class="btn ghost sm" data-act="closeDrawer" aria-label="关闭详情">关闭</button></div>
   <div class="drawer-bd" id="drawerBody"></div>
   <div class="drawer-ft">
     <label class="btn ghost file-btn">添加本地材料<input type="file" id="drawerAddFile" multiple hidden></label>
@@ -1461,8 +1572,8 @@ textarea.fin{min-height:84px;resize:vertical}
 
 <!-- 通用弹窗 -->
 <div class="mask" id="modalMask" hidden></div>
-<div class="modal" id="modal" hidden>
-  <div class="modal-hd"><h3 id="modalTitle">提示</h3><button class="modal-x" data-act="modalClose">×</button></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
+  <div class="modal-hd"><h3 id="modalTitle">提示</h3><button class="modal-x" data-act="modalClose" aria-label="关闭弹窗">×</button></div>
   <div class="modal-bd" id="modalBody"></div>
   <div class="modal-ft" id="modalFoot"></div>
 </div>
@@ -1483,7 +1594,7 @@ textarea.fin{min-height:84px;resize:vertical}
   <div class="pg-card"><h3 id="pgTitle">正在处理…</h3>
     <div class="pg-track"><div class="pg-fill" id="pgFill"></div></div><p id="pgText">准备中</p></div>
 </div>
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <!-- 报销单打印专用容器（屏幕隐藏，仅 @media print 显示） -->
 <div id="printSheet"></div>
